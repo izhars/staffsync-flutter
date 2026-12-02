@@ -503,8 +503,11 @@ class DailyReportWidget extends StatelessWidget {
   bool _canRegularize(Map<String, dynamic> attendance, DateTime date) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
     final cardDate = DateTime(date.year, date.month, date.day);
-    if (cardDate.isAfter(today)) return false;
+
+    // Only allow regularization on the immediately previous day (hide today and older days)
+    if (!cardDate.isAtSameMomentAs(yesterday)) return false;
 
     final status = (attendance['status'] ?? '').toString().toLowerCase();
     if (status == 'holiday' ||
@@ -686,6 +689,9 @@ class _RegularizationSheetState extends State<_RegularizationSheet> {
   final _reasonController = TextEditingController();
   TimeOfDay _checkInTime = const TimeOfDay(hour: 9, minute: 30);
   TimeOfDay _checkOutTime = const TimeOfDay(hour: 18, minute: 30);
+  bool _hasExistingCheckIn = false;
+  bool _checkInEdited = false;
+  String? _existingCheckInIso;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -706,23 +712,44 @@ class _RegularizationSheetState extends State<_RegularizationSheet> {
 
   void _initTimes() {
     try {
-      final checkInTimeFormatted = widget.attendance['checkInTimeFormatted']?.toString();
-      if (checkInTimeFormatted != null && checkInTimeFormatted.isNotEmpty && checkInTimeFormatted != '-') {
-        final parsed = DateTime.tryParse(checkInTimeFormatted);
-        if (parsed != null) {
-          final local = parsed.toLocal();
+      final rawCheckInIso = widget.attendance['checkIn']?['time']?.toString();
+      if (rawCheckInIso != null && rawCheckInIso.isNotEmpty) {
+        final parsedIso = DateTime.tryParse(rawCheckInIso);
+        if (parsedIso != null) {
+          final local = parsedIso.toLocal();
           _checkInTime = TimeOfDay(hour: local.hour, minute: local.minute);
+          _hasExistingCheckIn = true;
+          _existingCheckInIso = rawCheckInIso;
+        }
+      }
+      if (!_hasExistingCheckIn) {
+        final checkInTimeFormatted = widget.attendance['checkInTimeFormatted']?.toString();
+        if (checkInTimeFormatted != null && checkInTimeFormatted.isNotEmpty && checkInTimeFormatted != '-') {
+          final parsed = DateTime.tryParse(checkInTimeFormatted);
+          if (parsed != null) {
+            final local = parsed.toLocal();
+            _checkInTime = TimeOfDay(hour: local.hour, minute: local.minute);
+          }
         }
       }
     } catch (_) {}
 
     try {
-      final checkOutTimeFormatted = widget.attendance['checkOutTimeFormatted']?.toString();
-      if (checkOutTimeFormatted != null && checkOutTimeFormatted.isNotEmpty && checkOutTimeFormatted != '-') {
-        final parsed = DateTime.tryParse(checkOutTimeFormatted);
-        if (parsed != null) {
-          final local = parsed.toLocal();
+      final rawCheckOutIso = widget.attendance['checkOut']?['time']?.toString();
+      if (rawCheckOutIso != null && rawCheckOutIso.isNotEmpty) {
+        final parsedIso = DateTime.tryParse(rawCheckOutIso);
+        if (parsedIso != null) {
+          final local = parsedIso.toLocal();
           _checkOutTime = TimeOfDay(hour: local.hour, minute: local.minute);
+        }
+      } else {
+        final checkOutTimeFormatted = widget.attendance['checkOutTimeFormatted']?.toString();
+        if (checkOutTimeFormatted != null && checkOutTimeFormatted.isNotEmpty && checkOutTimeFormatted != '-') {
+          final parsed = DateTime.tryParse(checkOutTimeFormatted);
+          if (parsed != null) {
+            final local = parsed.toLocal();
+            _checkOutTime = TimeOfDay(hour: local.hour, minute: local.minute);
+          }
         }
       }
     } catch (_) {}
@@ -758,6 +785,7 @@ class _RegularizationSheetState extends State<_RegularizationSheet> {
       setState(() {
         if (isCheckIn) {
           _checkInTime = picked;
+          _checkInEdited = true;
         } else {
           _checkOutTime = picked;
         }
@@ -791,7 +819,9 @@ class _RegularizationSheetState extends State<_RegularizationSheet> {
 
     try {
       final dateStr = DateFormat('yyyy-MM-dd').format(widget.date);
-      final checkInStr = _timeOfDayToApi(_checkInTime);
+      final checkInStr = (_hasExistingCheckIn && !_checkInEdited && _existingCheckInIso != null)
+          ? _existingCheckInIso!
+          : _timeOfDayToApi(_checkInTime);
       final checkOutStr = _timeOfDayToApi(_checkOutTime);
 
       final res = await AttendanceService().requestRegularization(

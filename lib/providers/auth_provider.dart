@@ -173,9 +173,9 @@ class AuthProvider with ChangeNotifier {
 
   /// 🔹 Logout and delete stored token
   Future<void> logout() async {
-    await _authService.logout();
     _user = null;
     notifyListeners();
+    await _authService.logout();
   }
 
   /// 🔹 Check if auth token exists

@@ -140,6 +140,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   bool _isLoadingAvatar = true;
   User? _currentUser;
   bool _isLoadingAddress = false;
+  int _failedFaceCheckInAttempts = 0;
+  int _failedFaceCheckOutAttempts = 0;
 
   // Device & App Info
   String? _currentDate;
@@ -279,6 +281,127 @@ class _DashboardScreenState extends State<DashboardScreen>
         builder: (_) => FaceCaptureScreen(title: title, subtitle: subtitle),
       ),
     );
+  }
+
+  Future<String?> _promptFaceFallbackReason({
+    required String actionLabel,
+    String? message,
+  }) async {
+    if (!mounted) return null;
+    final controller = TextEditingController();
+    String? selectedQuick;
+    String? errorMsg;
+    const quickReasons = [
+      'Poor lighting',
+      'Front camera issue',
+      'Biometric mismatch',
+      'Glasses / appearance change',
+    ];
+
+    final reason = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: DashboardDesign.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(DashboardDesign.radiusMd),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.location_on_rounded, color: Colors.orange.shade700, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Location-Only $actionLabel',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  message ??
+                      'Face verification failed multiple times. You can $actionLabel using your verified office GPS location by providing a brief reason (audited by HR).',
+                  style: const TextStyle(
+                    color: DashboardDesign.textSecondary,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: quickReasons.map((r) {
+                    final selected = selectedQuick == r;
+                    return ChoiceChip(
+                      label: Text(r, style: const TextStyle(fontSize: 11.5)),
+                      selected: selected,
+                      onSelected: (_) {
+                        setDialogState(() {
+                          selectedQuick = r;
+                          controller.text = r;
+                          errorMsg = null;
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: controller,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: 'Fallback reason *',
+                    hintText: 'Describe why face check failed...',
+                    errorText: errorMsg,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, null),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: DashboardDesign.primary,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.length < 3) {
+                  setDialogState(() {
+                    errorMsg = 'Please enter at least 3 characters';
+                  });
+                  return;
+                }
+                Navigator.pop(ctx, text);
+              },
+              child: Text('Submit $actionLabel (GPS)'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return reason;
   }
 
   Future<void> _promptEnrollment([String? customMessage]) async {
@@ -727,25 +850,52 @@ class _DashboardScreenState extends State<DashboardScreen>
       return;
     }
 
-    final embedding = await _captureFace(
-      title: 'Punch In',
-      subtitle: 'Keep your face inside the frame',
-    );
-    if (embedding == null) {
-      if (mounted) setState(() => _isAttendanceLoading = false);
-      return;
+    final hasHrBypass = _currentUser?.hasActiveFaceBypass == true;
+    List<double>? embedding;
+    bool useFallback = false;
+    String? fallbackReason;
+
+    if (!hasHrBypass) {
+      if (_failedFaceCheckInAttempts >= 2) {
+        final chosenReason = await _promptFaceFallbackReason(
+          actionLabel: 'Check In',
+        );
+        if (chosenReason != null) {
+          useFallback = true;
+          fallbackReason = chosenReason;
+        }
+      }
+
+      if (!useFallback) {
+        embedding = await _captureFace(
+          title: 'Punch In',
+          subtitle: 'Keep your face inside the frame',
+        );
+        if (embedding == null) {
+          if (mounted) setState(() => _isAttendanceLoading = false);
+          return;
+        }
+      }
     }
 
-    try {
+    Future<void> submitCheckIn({
+      List<double>? faceVec,
+      bool fallback = false,
+      String? reason,
+    }) async {
       final response = await _attendanceService.checkIn(
-        faceEmbedding: embedding,
+        faceEmbedding: faceVec,
         latitude: _currentLatLng!.latitude,
         longitude: _currentLatLng!.longitude,
         address: _address,
         deviceInfo: "${_deviceOS ?? ''} | ${_deviceModel ?? ''}",
+        faceFallback: fallback,
+        fallbackReason: reason,
       );
 
       if (response['success'] == true && mounted) {
+        _failedFaceCheckInAttempts = 0;
+        final usedFallback = response['face']?['fallbackUsed'] == true;
         setState(() {
           _isCheckedIn = true;
           _checkInTime = response['checkInTimeFormatted'] ??
@@ -754,15 +904,48 @@ class _DashboardScreenState extends State<DashboardScreen>
           _latenessMinutes = response['lateBy']?.toDouble();
           _currentWorkHours = 0.0;
         });
-        _showSnackBar("✅ Checked in successfully", Colors.green.shade500);
+        _showSnackBar(
+          usedFallback
+              ? "✅ Checked in with GPS location"
+              : "✅ Checked in successfully",
+          Colors.green.shade500,
+        );
       }
+    }
+
+    try {
+      await submitCheckIn(
+        faceVec: embedding,
+        fallback: useFallback,
+        reason: fallbackReason,
+      );
     } on ApiException catch (e) {
       final reason = e.data?['reason'];
       if (reason == 'NOT_ENROLLED') {
         await _promptEnrollment(e.message);
-      } else if (reason == 'FACE_MISMATCH') {
-        _showSnackBar(
-            "❌ Face didn't match. Please try again.", Colors.red.shade400);
+      } else if (reason == 'FACE_MISMATCH' || reason == 'INVALID_EMBEDDING') {
+        _failedFaceCheckInAttempts++;
+        if (_failedFaceCheckInAttempts >= 2) {
+          final chosenReason = await _promptFaceFallbackReason(
+            actionLabel: 'Check In',
+            message:
+                'Face did not match (${e.message}). Since verification failed $_failedFaceCheckInAttempts times, you can check in with GPS location only by entering a reason.',
+          );
+          if (chosenReason != null) {
+            try {
+              await submitCheckIn(fallback: true, reason: chosenReason);
+              return;
+            } catch (fallbackErr) {
+              _handleGeoFenceError(fallbackErr, 'check-in');
+              return;
+            }
+          }
+        } else {
+          _showSnackBar(
+            "❌ Face didn't match. Try better lighting (attempt $_failedFaceCheckInAttempts/2).",
+            Colors.red.shade400,
+          );
+        }
       } else {
         _handleGeoFenceError(e, 'check-in');
       }
@@ -817,25 +1000,52 @@ class _DashboardScreenState extends State<DashboardScreen>
       return;
     }
 
-    final embedding = await _captureFace(
-      title: 'Punch Out',
-      subtitle: 'Keep your face inside the frame',
-    );
-    if (embedding == null) {
-      if (mounted) setState(() => _isAttendanceLoading = false);
-      return;
+    final hasHrBypass = _currentUser?.hasActiveFaceBypass == true;
+    List<double>? embedding;
+    bool useFallback = false;
+    String? fallbackReason;
+
+    if (!hasHrBypass) {
+      if (_failedFaceCheckOutAttempts >= 2) {
+        final chosenReason = await _promptFaceFallbackReason(
+          actionLabel: 'Check Out',
+        );
+        if (chosenReason != null) {
+          useFallback = true;
+          fallbackReason = chosenReason;
+        }
+      }
+
+      if (!useFallback) {
+        embedding = await _captureFace(
+          title: 'Punch Out',
+          subtitle: 'Keep your face inside the frame',
+        );
+        if (embedding == null) {
+          if (mounted) setState(() => _isAttendanceLoading = false);
+          return;
+        }
+      }
     }
 
-    try {
+    Future<void> submitCheckOut({
+      List<double>? faceVec,
+      bool fallback = false,
+      String? reason,
+    }) async {
       final response = await _attendanceService.checkOut(
-        faceEmbedding: embedding,
+        faceEmbedding: faceVec,
         latitude: _currentLatLng!.latitude,
         longitude: _currentLatLng!.longitude,
         address: _address,
         deviceInfo: "${_deviceOS ?? ''} | ${_deviceModel ?? ''}",
+        faceFallback: fallback,
+        fallbackReason: reason,
       );
 
       if (response['success'] == true && mounted) {
+        _failedFaceCheckOutAttempts = 0;
+        final usedFallback = response['face']?['fallbackUsed'] == true;
         setState(() {
           _isCheckedOut = true;
           _checkOutTime = response['checkOutTimeFormatted'] ??
@@ -847,17 +1057,45 @@ class _DashboardScreenState extends State<DashboardScreen>
 
         final locationInfo = response['location']?['matchedLocation'];
         final successMsg = locationInfo != null
-            ? "✅ ${_statusMessage ?? 'Checked out'} from ${locationInfo['name']}"
-            : "✅ ${_statusMessage ?? 'Checked out successfully'}";
+            ? "✅ ${_statusMessage ?? 'Checked out'} from ${locationInfo['name']}${usedFallback ? ' (GPS fallback)' : ''}"
+            : "✅ ${_statusMessage ?? 'Checked out successfully'}${usedFallback ? ' (GPS fallback)' : ''}";
         _showSnackBar(successMsg, Colors.green.shade500);
       }
+    }
+
+    try {
+      await submitCheckOut(
+        faceVec: embedding,
+        fallback: useFallback,
+        reason: fallbackReason,
+      );
     } on ApiException catch (e) {
       final reason = e.data?['reason'];
       if (reason == 'NOT_ENROLLED') {
         await _promptEnrollment(e.message);
-      } else if (reason == 'FACE_MISMATCH') {
-        _showSnackBar(
-            "❌ Face didn't match. Please try again.", Colors.red.shade400);
+      } else if (reason == 'FACE_MISMATCH' || reason == 'INVALID_EMBEDDING') {
+        _failedFaceCheckOutAttempts++;
+        if (_failedFaceCheckOutAttempts >= 2) {
+          final chosenReason = await _promptFaceFallbackReason(
+            actionLabel: 'Check Out',
+            message:
+                'Face did not match (${e.message}). Since verification failed $_failedFaceCheckOutAttempts times, you can check out with GPS location only by entering a reason.',
+          );
+          if (chosenReason != null) {
+            try {
+              await submitCheckOut(fallback: true, reason: chosenReason);
+              return;
+            } catch (fallbackErr) {
+              _handleGeoFenceError(fallbackErr, 'check-out');
+              return;
+            }
+          }
+        } else {
+          _showSnackBar(
+            "❌ Face didn't match. Try better lighting (attempt $_failedFaceCheckOutAttempts/2).",
+            Colors.red.shade400,
+          );
+        }
       } else {
         _handleGeoFenceError(e, 'check-out');
       }

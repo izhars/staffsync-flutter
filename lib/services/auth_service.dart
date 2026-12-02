@@ -876,23 +876,46 @@ class AuthService {
 
   // ==================== LOGOUT METHOD ====================
 
-  /// Logout with cleanup
+  /// Logout with instant local cleanup and non-blocking server revocation
   Future<void> logout({bool notifyServer = true}) async {
-    final token = await getToken();
+    Map<String, String>? capturedHeaders;
 
-    if (notifyServer && token != null) {
-      try {
-        await http.post(
-          Uri.parse('${AppConstants.apiBaseUrl}/auth/logout'),
-          headers: await _buildHeaders(),
-        ).timeout(const Duration(seconds: 5));
-      } catch (e) {
-        debugPrint('Logout API call failed: $e');
-        // Continue with local cleanup even if API fails
+    if (notifyServer) {
+      final token = await getToken();
+      if (token != null) {
+        final results = await Future.wait([
+          getDeviceId(),
+          getOrganizationCode(),
+        ]);
+        final deviceId = results[0];
+        final orgCode = results[1];
+        capturedHeaders = {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
+          if (deviceId != null) 'device-id': deviceId,
+          if (orgCode != null && orgCode.isNotEmpty) 'x-organization-code': orgCode,
+        };
       }
     }
 
     await _clearAuthData();
+
+    if (capturedHeaders != null) {
+      unawaited(
+        http
+            .post(
+              Uri.parse('${AppConstants.apiBaseUrl}/auth/logout'),
+              headers: capturedHeaders,
+            )
+            .timeout(const Duration(seconds: 5))
+            .then<void>((_) {})
+            .catchError((e) {
+              debugPrint('Background logout API call failed: $e');
+            }),
+      );
+    }
+
     debugPrint('✅ User logged out successfully');
   }
 
@@ -1235,14 +1258,16 @@ class AuthService {
 
   Future<void> _clearAuthData() async {
     try {
-      await _secureStorage.delete(key: _authTokenKey);
-      await _secureStorage.delete(key: _userDataKey);
-      await _secureStorage.delete(key: _userIdKey);
-      await _secureStorage.delete(key: _fcmTokenKey);
-      await _secureStorage.delete(key: _verificationStatusKey);
-      await _secureStorage.delete(key: _lastVerificationCheckKey);
-      await _secureStorage.delete(key: _lastActivityKey);
-      await _secureStorage.delete(key: _sessionExpiryKey);
+      await Future.wait([
+        _secureStorage.delete(key: _authTokenKey),
+        _secureStorage.delete(key: _userDataKey),
+        _secureStorage.delete(key: _userIdKey),
+        _secureStorage.delete(key: _fcmTokenKey),
+        _secureStorage.delete(key: _verificationStatusKey),
+        _secureStorage.delete(key: _lastVerificationCheckKey),
+        _secureStorage.delete(key: _lastActivityKey),
+        _secureStorage.delete(key: _sessionExpiryKey),
+      ]);
       // Note: Don't delete deviceId - it's device-specific, not user-specific
     } catch (e) {
       debugPrint('Error clearing auth data: $e');

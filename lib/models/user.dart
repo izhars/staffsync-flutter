@@ -55,6 +55,8 @@ class User {
   final bool isOnline;
   final bool? isOnProbation;
   final int? probationDaysRemaining;
+  final DateTime? faceBypassUntil;
+  final String? faceBypassReason;
 
   User({
     required this.id,
@@ -113,7 +115,12 @@ class User {
     this.isOnline = false,
     this.isOnProbation,
     this.probationDaysRemaining,
+    this.faceBypassUntil,
+    this.faceBypassReason,
   });
+
+  bool get hasActiveFaceBypass =>
+      faceBypassUntil != null && faceBypassUntil!.isAfter(DateTime.now());
 
   String get initials {
     if (firstName.isEmpty && lastName.isEmpty) {
@@ -254,6 +261,8 @@ class User {
       isOnline: isOnline,
       isOnProbation: json['isOnProbation'] as bool?,
       probationDaysRemaining: (json['probationDaysRemaining'] as num?)?.toInt(),
+      faceBypassUntil: _tryParseDate(json['faceBypassUntil']),
+      faceBypassReason: json['faceBypassReason']?.toString(),
     );
   }
 
@@ -319,6 +328,8 @@ class User {
       'isOnline': isOnline,
       'isOnProbation': isOnProbation,
       'probationDaysRemaining': probationDaysRemaining,
+      'faceBypassUntil': faceBypassUntil?.toIso8601String(),
+      'faceBypassReason': faceBypassReason,
     };
   }
 

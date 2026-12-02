@@ -1381,6 +1381,8 @@ class _ReportScreenState extends State<ReportScreen>
     final isShortAttendance = attendance['isShortAttendance'] == true;
     final shortByMinutes = attendance['shortByMinutes'] ?? 0;
     final missedCheckout = attendance['missedCheckout'] == true;
+    final regularization = attendance['regularization'] as Map<String, dynamic>?;
+    final isRegularized = regularization?['isRegularized'] == true;
     final holidayName = attendance['holidayName'];
     final holidayType = attendance['holidayType'];
     final isWeeklyOffWork = attendance['isWeeklyOffWork'] == true;
@@ -1435,6 +1437,11 @@ class _ReportScreenState extends State<ReportScreen>
                 if (isLate) const SizedBox(width: 6),
                 _buildTag('SHORT · ${shortByMinutes}m', ReportDesign.short,
                     ReportDesign.shortSoft, ReportDesign.shortBorder),
+              ],
+              if (isRegularized) ...[
+                if (isLate || isShortAttendance) const SizedBox(width: 6),
+                _buildTag('REGULARIZED', ReportDesign.primary,
+                    ReportDesign.primarySoft, ReportDesign.primaryLight),
               ],
             ],
           ),
@@ -1636,11 +1643,11 @@ class _ReportScreenState extends State<ReportScreen>
                 children: [
                   if (verification != null)
                     _buildChip(
-                      Icons.verified_outlined,
-                      verification,
-                      ReportDesign.present,
-                      ReportDesign.presentSoft,
-                      ReportDesign.presentBorder,
+                      verification == 'REGULARIZED' ? Icons.edit_calendar_rounded : Icons.verified_outlined,
+                      verification == 'REGULARIZED' ? 'Regularized' : verification,
+                      verification == 'REGULARIZED' ? ReportDesign.primary : ReportDesign.present,
+                      verification == 'REGULARIZED' ? ReportDesign.primarySoft : ReportDesign.presentSoft,
+                      verification == 'REGULARIZED' ? ReportDesign.primaryLight : ReportDesign.presentBorder,
                     ),
                   if (faceVerified)
                     _buildChip(
@@ -1668,7 +1675,7 @@ class _ReportScreenState extends State<ReportScreen>
                       ReportDesign.neutralSoft,
                       ReportDesign.neutralBorder,
                     ),
-                  if (gpsBypassed)
+                  if (gpsBypassed && verification != 'REGULARIZED')
                     _buildChip(
                       Icons.warning_amber_rounded,
                       'GPS bypassed',

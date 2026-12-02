@@ -13,6 +13,8 @@ class AttendanceService {
     required String address,
     required String deviceInfo,
     List<double>? faceEmbedding,
+    bool faceFallback = false,
+    String? fallbackReason,
   }) async {
     try {
       return await _network.post(
@@ -23,6 +25,9 @@ class AttendanceService {
           "address": address,
           "deviceInfo": deviceInfo,
           if (faceEmbedding != null) "faceEmbedding": faceEmbedding,
+          if (faceFallback) "faceFallback": true,
+          if (fallbackReason != null && fallbackReason.trim().isNotEmpty)
+            "fallbackReason": fallbackReason.trim(),
         },
       );
     } catch (e) {
@@ -37,6 +42,8 @@ class AttendanceService {
     required String address,
     required String deviceInfo,
     List<double>? faceEmbedding,
+    bool faceFallback = false,
+    String? fallbackReason,
   }) async {
     try {
       return await _network.post(
@@ -47,6 +54,9 @@ class AttendanceService {
           "address": address,
           "deviceInfo": deviceInfo,
           if (faceEmbedding != null) "faceEmbedding": faceEmbedding,
+          if (faceFallback) "faceFallback": true,
+          if (fallbackReason != null && fallbackReason.trim().isNotEmpty)
+            "fallbackReason": fallbackReason.trim(),
         },
       );
     } catch (e) {
@@ -134,7 +144,7 @@ class AttendanceService {
   // ---------------------------------------------------------
   Future<Map<String, dynamic>> requestRegularization({
     required String date,
-    required String checkInTime,
+    String? checkInTime,
     String? checkOutTime,
     required String reason,
   }) async {
@@ -143,7 +153,8 @@ class AttendanceService {
         "/attendance/regularization",
         {
           "date": date,
-          "requestedCheckIn": checkInTime,
+          if (checkInTime != null && checkInTime.isNotEmpty)
+            "requestedCheckIn": checkInTime,
           if (checkOutTime != null && checkOutTime.isNotEmpty)
             "requestedCheckOut": checkOutTime,
           "reason": reason,
