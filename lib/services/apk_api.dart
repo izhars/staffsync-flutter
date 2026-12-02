@@ -58,11 +58,12 @@ class ApkUpdateService {
     final filePath = '${directory.path}/staffsync_v$versionCode.apk';
 
     final apkUri = Uri.parse(apkUrl);
-    final baseUri = Uri.parse(_network.baseUrl);
-    final downloadUri = baseUri.replace(
-      path: apkUri.path,
-      query: apkUri.hasQuery ? apkUri.query : null,
-    );
+    final Uri downloadUri = (apkUri.hasScheme && apkUri.host.isNotEmpty)
+        ? apkUri
+        : Uri.parse(_network.baseUrl).replace(
+            path: apkUri.path,
+            query: apkUri.hasQuery ? apkUri.query : null,
+          );
 
     final client = http.Client();
     final file = File(filePath);

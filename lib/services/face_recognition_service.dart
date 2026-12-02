@@ -1,5 +1,4 @@
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
@@ -27,7 +26,7 @@ class FaceRecognitionService {
 
   final FaceDetector _detector = FaceDetector(
     options: FaceDetectorOptions(
-      performanceMode: FaceDetectorMode.fast,
+      performanceMode: FaceDetectorMode.accurate,
       enableLandmarks: true,
       enableClassification: true,
       enableTracking: true, // needed to detect a face swap mid-enrollment
@@ -117,26 +116,33 @@ class FaceRecognitionService {
       CameraLensDirection lensDirection,
       ) {
     final box = face.boundingBox;
-    final padding = (box.width * 0.15).toInt();
-    final cropRect = _clampRect(
-      box.left.toInt() - padding,
-      box.top.toInt() - padding,
-      box.right.toInt() + padding,
-      box.bottom.toInt() + padding,
-      imgImage.width,
-      imgImage.height,
-    );
 
-    final cw = cropRect[2] - cropRect[0];
-    final ch = cropRect[3] - cropRect[1];
-    if (cw <= 0 || ch <= 0) throw StateError('Invalid face crop region');
+    // Use a canonical square crop centered on the face to preserve 1:1 aspect ratio.
+    // (Prevents facial feature distortion when resizing to 112x112 input tensor)
+    final centerX = box.left + box.width / 2.0;
+    final centerY = box.top + box.height / 2.0;
+
+    // 1.25x covers entire face oval with forehead & chin context without excessive background
+    final faceSize = max(box.width, box.height) * 1.25;
+    final half = faceSize / 2.0;
+
+    int left = (centerX - half).round();
+    int top = (centerY - half).round();
+    int size = faceSize.round();
+
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (left + size > imgImage.width) size = imgImage.width - left;
+    if (top + size > imgImage.height) size = imgImage.height - top;
+
+    if (size <= 0) throw StateError('Invalid face crop region');
 
     var cropped = img.copyCrop(
       imgImage,
-      x: cropRect[0],
-      y: cropRect[1],
-      width: cw,
-      height: ch,
+      x: left,
+      y: top,
+      width: size,
+      height: size,
     );
 
     // Mirror only the crop (cosmetic/consistency), doesn't affect matching
@@ -145,7 +151,12 @@ class FaceRecognitionService {
       cropped = img.flipHorizontal(cropped);
     }
 
-    final resized = img.copyResize(cropped, width: _inputSize, height: _inputSize);
+    final resized = img.copyResize(
+      cropped,
+      width: _inputSize,
+      height: _inputSize,
+      interpolation: img.Interpolation.linear,
+    );
     final input = _imageToFloat32(resized).reshape([1, _inputSize, _inputSize, 3]);
 
     final output = List.filled(192, 0.0).reshape([1, 192]);
@@ -238,17 +249,11 @@ class FaceRecognitionService {
 
   // ─────────────────────────── helpers ───────────────────────────
 
-  List<int> _clampRect(int l, int t, int r, int b, int w, int h) {
-    final left = l.clamp(0, w - 1);
-    final top = t.clamp(0, h - 1);
-    final right = r.clamp(left + 1, w);
-    final bottom = b.clamp(top + 1, h);
-    return [left, top, right, bottom];
-  }
-
   List<double> _l2Normalize(List<double> v) {
     double sum = 0;
-    for (final x in v) sum += x * x;
+    for (final x in v) {
+      sum += x * x;
+    }
     final n = sqrt(sum);
     if (n == 0) return v;
     return v.map((x) => x / n).toList();
@@ -382,7 +387,6 @@ class FaceRecognitionService {
       case InputImageRotation.rotation270deg:
         return 270;
       case InputImageRotation.rotation0deg:
-      default:
         return 0;
     }
   }

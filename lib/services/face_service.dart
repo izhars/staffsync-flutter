@@ -82,14 +82,19 @@ class FaceService {
 
   Future<Map<String, dynamic>> registerFace({
     required List<double> embedding,
+    List<List<double>>? embeddings,
     required bool livenessPassed,
     String model = 'mobilefacenet',
   }) async {
-    return await _network.post('/face/register', {
+    final Map<String, dynamic> body = {
       'embedding': embedding,
       'livenessPassed': livenessPassed,
       'model': model,
-    });
+    };
+    if (embeddings != null && embeddings.isNotEmpty) {
+      body['embeddings'] = embeddings;
+    }
+    return await _network.post('/face/register', body);
   }
 
   Future<Map<String, dynamic>> getFaceStatus() async {

@@ -21,6 +21,14 @@ class User {
   final String? pfNumber;
   final String? uanNumber;
   final String? panNumber;
+  final String? aadhaarNumber;
+  final String? esicNumber;
+  final String? workMode;
+  final String? workLocation;
+  final int? noticePeriodDays;
+  final int? probationPeriodMonths;
+  final String? highestQualification;
+  final double? totalExperienceYears;
   final List<dynamic> documents;
   final String profilePicture;
   final bool isActive;
@@ -71,6 +79,14 @@ class User {
     this.pfNumber,
     this.uanNumber,
     this.panNumber,
+    this.aadhaarNumber,
+    this.esicNumber,
+    this.workMode,
+    this.workLocation,
+    this.noticePeriodDays,
+    this.probationPeriodMonths,
+    this.highestQualification,
+    this.totalExperienceYears,
     required this.documents,
     required this.profilePicture,
     required this.isActive,
@@ -179,6 +195,14 @@ class User {
       pfNumber: json['pfNumber']?.toString(),
       uanNumber: json['uanNumber']?.toString(),
       panNumber: json['panNumber']?.toString(),
+      aadhaarNumber: json['aadhaarNumber']?.toString(),
+      esicNumber: json['esicNumber']?.toString(),
+      workMode: json['workMode']?.toString(),
+      workLocation: json['workLocation']?.toString(),
+      noticePeriodDays: (json['noticePeriodDays'] as num?)?.toInt(),
+      probationPeriodMonths: (json['probationPeriodMonths'] as num?)?.toInt(),
+      highestQualification: json['highestQualification']?.toString(),
+      totalExperienceYears: (json['totalExperienceYears'] as num?)?.toDouble(),
       documents: json['documents'] ?? [],
       profilePicture: json['profilePicture']?.toString() ?? '',
       isActive: json['isActive'] ?? false,
@@ -261,6 +285,14 @@ class User {
       'pfNumber': pfNumber,
       'uanNumber': uanNumber,
       'panNumber': panNumber,
+      'aadhaarNumber': aadhaarNumber,
+      'esicNumber': esicNumber,
+      'workMode': workMode,
+      'workLocation': workLocation,
+      'noticePeriodDays': noticePeriodDays,
+      'probationPeriodMonths': probationPeriodMonths,
+      'highestQualification': highestQualification,
+      'totalExperienceYears': totalExperienceYears,
       'documents': documents,
       'profilePicture': profilePicture,
       'isActive': isActive,
@@ -328,6 +360,14 @@ class User {
     String? pfNumber,
     String? uanNumber,
     String? panNumber,
+    String? aadhaarNumber,
+    String? esicNumber,
+    String? workMode,
+    String? workLocation,
+    int? noticePeriodDays,
+    int? probationPeriodMonths,
+    String? highestQualification,
+    double? totalExperienceYears,
     List<dynamic>? documents,
     String? profilePicture,
     bool? isActive,
@@ -378,6 +418,14 @@ class User {
       pfNumber: pfNumber ?? this.pfNumber,
       uanNumber: uanNumber ?? this.uanNumber,
       panNumber: panNumber ?? this.panNumber,
+      aadhaarNumber: aadhaarNumber ?? this.aadhaarNumber,
+      esicNumber: esicNumber ?? this.esicNumber,
+      workMode: workMode ?? this.workMode,
+      workLocation: workLocation ?? this.workLocation,
+      noticePeriodDays: noticePeriodDays ?? this.noticePeriodDays,
+      probationPeriodMonths: probationPeriodMonths ?? this.probationPeriodMonths,
+      highestQualification: highestQualification ?? this.highestQualification,
+      totalExperienceYears: totalExperienceYears ?? this.totalExperienceYears,
       documents: documents ?? this.documents,
       profilePicture: profilePicture ?? this.profilePicture,
       isActive: isActive ?? this.isActive,
@@ -588,12 +636,14 @@ class BankDetails {
   final String? bankName;
   final String? ifscCode;
   final String? accountHolderName;
+  final String? branchName;
 
   BankDetails({
     this.accountNumber,
     this.bankName,
     this.ifscCode,
     this.accountHolderName,
+    this.branchName,
   });
 
   factory BankDetails.fromJson(Map<String, dynamic> j) => BankDetails(
@@ -601,6 +651,7 @@ class BankDetails {
     bankName: j['bankName'] as String?,
     ifscCode: j['ifscCode'] as String?,
     accountHolderName: j['accountHolderName'] as String?,
+    branchName: j['branchName'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -608,6 +659,7 @@ class BankDetails {
     'bankName': bankName,
     'ifscCode': ifscCode,
     'accountHolderName': accountHolderName,
+    'branchName': branchName,
   };
 }
 

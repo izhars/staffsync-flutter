@@ -1135,7 +1135,7 @@ class _PremiumHolidayCalendarState extends State<PremiumHolidayCalendar>
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'Max ${event['maxAllowed']} allowed',
+                            'Yearly quota: ${event['maxAllowed'] ?? 2}/year',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,

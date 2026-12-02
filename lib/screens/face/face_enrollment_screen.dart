@@ -496,6 +496,7 @@ class _FaceEnrollmentScreenState extends State<FaceEnrollmentScreen>
 
       final res = await _api.registerFace(
         embedding: normalized,
+        embeddings: trimmed,
         livenessPassed: true,
       );
 
