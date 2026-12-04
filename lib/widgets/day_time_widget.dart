@@ -129,14 +129,20 @@ class _BP {
 // ===================== MAIN WIDGET =====================
 
 class DayTimeWidget extends StatefulWidget {
-  const DayTimeWidget({Key? key}) : super(key: key);
+  const DayTimeWidget({super.key});
 
   @override
-  State<DayTimeWidget> createState() => _DayTimeWidgetState();
+  State<DayTimeWidget> createState() => DayTimeWidgetState();
 }
 
-class _DayTimeWidgetState extends State<DayTimeWidget>
-    with SingleTickerProviderStateMixin {
+class DayTimeWidgetState extends State<DayTimeWidget>
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  static Quote? _cachedQuote;
+  static AirQualityData? _cachedAQI;
+  static String? _cachedAddress;
+  static Position? _cachedPosition;
+  static bool _hasLoadedOnce = false;
+
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
   late Animation<double> _fadeAnimation;
@@ -151,10 +157,19 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
   final AQIService _aqiService = AQIService();
 
   @override
+  bool get wantKeepAlive => true;
+
+  /// Triggered explicitly by pull-to-refresh on the dashboard.
+  Future<void> refresh() async {
+    await Future.wait([
+      _fetchQuote(),
+      _getLocationAndAQI(),
+    ]);
+  }
+
+  @override
   void initState() {
     super.initState();
-    _fetchQuote();
-    _getLocationAndAQI();
 
     _controller = AnimationController(
       duration: const Duration(milliseconds: 1200),
@@ -176,7 +191,21 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
             curve: const Interval(0.1, 1.0, curve: Curves.easeOutCubic),
           ),
         );
-    _controller.forward();
+
+    if (_hasLoadedOnce) {
+      _currentQuote = _cachedQuote;
+      _isLoadingQuote = false;
+      _airQualityData = _cachedAQI;
+      _isLoadingAQI = false;
+      _address = _cachedAddress ?? 'Location ready';
+      _currentPosition = _cachedPosition;
+      _controller.value = 1.0;
+    } else {
+      _hasLoadedOnce = true;
+      _fetchQuote();
+      _getLocationAndAQI();
+      _controller.forward();
+    }
   }
 
   Future<void> _getLocationAndAQI() async {
@@ -213,6 +242,7 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
         desiredAccuracy: LocationAccuracy.high,
       );
       _currentPosition = position;
+      _cachedPosition = position;
 
       try {
         final placemarks = await placemarkFromCoordinates(
@@ -223,20 +253,25 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
         final addr = p != null
             ? '${p.locality ?? ''}, ${p.administrativeArea ?? ''}'.trim()
             : 'Unknown location';
+        final resolved = addr.isEmpty ? 'Unknown location' : addr;
+        _cachedAddress = resolved;
         if (mounted) {
-          setState(() => _address = addr.isEmpty ? 'Unknown location' : addr);
+          setState(() => _address = resolved);
         }
       } catch (e) {
+        final fallback =
+            '${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)}';
+        _cachedAddress = fallback;
         if (mounted) {
           setState(() {
-            _address =
-            '${position.latitude.toStringAsFixed(2)}, ${position.longitude.toStringAsFixed(2)}';
+            _address = fallback;
           });
         }
       }
 
       final aqiData =
       await _aqiService.fetchByGeo(position.latitude, position.longitude);
+      _cachedAQI = aqiData;
       if (mounted) {
         setState(() {
           _airQualityData = aqiData;
@@ -258,6 +293,7 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
     setState(() => _isLoadingQuote = true);
     try {
       final quote = await QuoteService().fetchRandomQuote();
+      _cachedQuote = quote;
       if (mounted) setState(() => _currentQuote = quote);
     } catch (e, stackTrace) {
       if (mounted) {
@@ -290,7 +326,7 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
         subtitle: "Rise and shine",
         emoji: "🌅",
         gradient: const LinearGradient(
-          colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
+          colors: [Color(0xFF0F172A), Color(0xFF1E3A8A)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -300,7 +336,7 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
         subtitle: "Keep the momentum",
         emoji: "☀️",
         gradient: const LinearGradient(
-          colors: [Color(0xFF0D9488), Color(0xFF047857)],
+          colors: [Color(0xFF0F172A), Color(0xFF115E59)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -310,7 +346,7 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
         subtitle: "Time to unwind",
         emoji: "🌆",
         gradient: const LinearGradient(
-          colors: [Color(0xFF7C3AED), Color(0xFF5B21B6)],
+          colors: [Color(0xFF1E1B4B), Color(0xFF312E81)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -320,7 +356,7 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
         subtitle: "Rest and recharge",
         emoji: "🌙",
         gradient: const LinearGradient(
-          colors: [Color(0xFF334155), Color(0xFF1E293B)],
+          colors: [Color(0xFF090D16), Color(0xFF1E293B)],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -337,6 +373,7 @@ class _DayTimeWidgetState extends State<DayTimeWidget>
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final section = _getCurrentSection();
     return AnimatedBuilder(
       animation: _controller,
@@ -407,113 +444,56 @@ class _DayTimeCard extends StatefulWidget {
 }
 
 class _DayTimeCardState extends State<_DayTimeCard> {
-  bool _isPressed = false;
-
   @override
   Widget build(BuildContext context) {
-    // ✅ FIX: responsive paddings + margins — no more 20px+18px eaten
-    // on a 320dp screen.
     final isNarrow = _BP.isNarrow(context);
-    final hPad = isNarrow ? 14.0 : AppDesign.xl;
-    final vPad = isNarrow ? 14.0 : AppDesign.xl;
-    final hMargin = isNarrow ? 10.0 : AppDesign.lg;
+    final hPad = isNarrow ? 14.0 : 18.0;
+    final vPad = isNarrow ? 14.0 : 18.0;
 
-    return GestureDetector(
-      onTapDown: (_) => setState(() => _isPressed = true),
-      onTapUp: (_) => setState(() => _isPressed = false),
-      onTapCancel: () => setState(() => _isPressed = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-        transform: Matrix4.identity()..scale(_isPressed ? 0.98 : 1.0),
-        margin: EdgeInsets.symmetric(
-          horizontal: hMargin,
-          vertical: AppDesign.sm,
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppDesign.radiusMd),
+        gradient: widget.section.gradient,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.12),
+          width: 1,
         ),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppDesign.radiusXl),
-          border: Border.all(
-            color: Colors.white.withOpacity(0.35),
-            width: 1.5,
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withValues(alpha: 0.14),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+            spreadRadius: -4,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.25),
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-              spreadRadius: 0,
+        ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: hPad,
+          vertical: vPad,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            isNarrow ? _buildNarrowTop(context) : _buildWideTop(context),
+            const SizedBox(height: 14),
+            Container(
+              height: 1,
+              width: double.infinity,
+              color: Colors.white.withValues(alpha: 0.14),
             ),
+            const SizedBox(height: 12),
+            if (widget.isLoadingQuote)
+              const SizedBox(height: 24, child: _InlineLoading())
+            else if (widget.quote != null)
+              _CompactQuoteRow(
+                quote: widget.quote!,
+                onRefresh: widget.onRefreshQuote,
+              )
+            else
+              const SizedBox.shrink(),
           ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppDesign.radiusXl),
-          child: Stack(
-            children: [
-              // Solid wall
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: widget.section.gradient,
-                  ),
-                ),
-              ),
-
-              // Decorative icon
-              Positioned(
-                right: -25,
-                bottom: -25,
-                child: Opacity(
-                  opacity: 0.05,
-                  child: Icon(
-                    _getIconForSection(widget.section.title),
-                    size: 130,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-
-              // Content
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: hPad,
-                  vertical: vPad,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // ============ TOP SECTION ============
-                    // ✅ FIX: swap between wide (side-by-side) and narrow
-                    // (stacked) layouts. On narrow screens the two-column
-                    // Row with flex 5/5 was the #1 cause of overflow.
-                    isNarrow
-                        ? _buildNarrowTop(context)
-                        : _buildWideTop(context),
-
-                    // ============ DIVIDER BEFORE QUOTE ============
-                    const SizedBox(height: AppDesign.md),
-                    Container(
-                      height: 1,
-                      width: double.infinity,
-                      color: Colors.white.withOpacity(0.25),
-                    ),
-                    const SizedBox(height: AppDesign.md),
-
-                    // ============ QUOTE ============
-                    if (widget.isLoadingQuote)
-                      const SizedBox(height: 24, child: _InlineLoading())
-                    else if (widget.quote != null)
-                      _CompactQuoteRow(
-                        quote: widget.quote!,
-                        onRefresh: widget.onRefreshQuote,
-                      )
-                    else
-                      const SizedBox.shrink(),
-                  ],
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

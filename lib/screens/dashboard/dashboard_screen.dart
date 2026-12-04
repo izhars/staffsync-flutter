@@ -11,7 +11,6 @@ import 'package:staffsync/screens/payroll_screen.dart';
 import '../../app/app_screen.dart';
 import '../../component/announcements_home_widget.dart';
 import '../../component/app_info.dart';
-import '../../component/bouncy_feature_card.dart';
 import '../../component/celebration_ui.dart' hide CelebrationScreen;
 import '../../component/enhanced_attendance_card.dart';
 import '../../component/top_bar.dart';
@@ -44,7 +43,7 @@ import '../face/face_enrollment_screen.dart';
 class DashboardDesign {
   static const double xs = 4;
   static const double sm = 8;
-  static const double md = 8;
+  static const double md = 16;
   static const double lg = 24;
   static const double xl = 32;
 
@@ -86,16 +85,16 @@ class DashboardDesign {
 
 class _QuickAction {
   final String title;
-  final String gif;
-  final List<Color> gradient;
-  final Color icon;
+  final String subtitle;
+  final IconData iconData;
+  final Color accentColor;
   final AppScreen screen;
 
   const _QuickAction({
     required this.title,
-    required this.gif,
-    required this.gradient,
-    required this.icon,
+    required this.subtitle,
+    required this.iconData,
+    required this.accentColor,
     required this.screen,
   });
 }
@@ -111,13 +110,25 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  // Location & Address
+  // Location & Address (isolated via ValueNotifier so location updates only rebuild TopBar)
   LatLng? _currentLatLng;
-  String _address = "Waiting for location permission...";
+  LatLng? _lastGeocodedLatLng;
+  final ValueNotifier<({String address, bool isLoading})> _locationBanner =
+      ValueNotifier((address: "Waiting for location permission...", isLoading: false));
+  String get _address => _locationBanner.value.address;
   String? _deviceLocation;
   File? _currentAvatar;
-  bool _loadingAddress = false;
   String? token;
+
+  void _updateLocationBanner({String? address, bool? isLoading}) {
+    final nextAddress = address ?? _locationBanner.value.address;
+    final nextLoading = isLoading ?? _locationBanner.value.isLoading;
+    if (_locationBanner.value.address == nextAddress &&
+        _locationBanner.value.isLoading == nextLoading) {
+      return;
+    }
+    _locationBanner.value = (address: nextAddress, isLoading: nextLoading);
+  }
 
   // Permission states
   bool _hasLocationPermission = false;
@@ -127,6 +138,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   // Loading States
   bool _isInitialLoading = true;
   bool _isAttendanceLoading = false;
+  bool _isRefreshing = false;
+  DateTime? _lastManualRefreshAt;
 
   // Attendance State
   bool _isCheckedIn = false;
@@ -157,6 +170,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   // Live location stream + geocode debounce
   StreamSubscription<LatLng>? _locationSub;
   Timer? _addressDebounce;
+  final GlobalKey<DayTimeWidgetState> _dayTimeKey =
+      GlobalKey<DayTimeWidgetState>();
 
   // Services
   final GeocodingService _geocodingService = GeocodingService();
@@ -164,69 +179,68 @@ class _DashboardScreenState extends State<DashboardScreen>
   final GeoFenceService _geoFenceService = GeoFenceService();
 
   // ===================== QUICK ACTIONS DATA =====================
-  // Declared once as a static list so it doesn't rebuild every frame.
   static const List<_QuickAction> _quickActions = [
     _QuickAction(
       title: "Reports",
-      gif: "assets/gifs/report.gif",
-      gradient: [Color(0xFF90CAF9), Color(0xFFE3F2FD)],
-      icon: Color(0xFF1E88E5),
+      subtitle: "Attendance",
+      iconData: Icons.bar_chart_rounded,
+      accentColor: Color(0xFF2563EB),
       screen: AppScreen.report,
     ),
     _QuickAction(
       title: "Tasks",
-      gif: "assets/gifs/task-management.gif",
-      gradient: [Color(0xFFEF9A9A), Color(0xFFFFEBEE)],
-      icon: Color(0xFFE53935),
+      subtitle: "My work",
+      iconData: Icons.task_alt_rounded,
+      accentColor: Color(0xFFDC2626),
       screen: AppScreen.tasks,
     ),
     _QuickAction(
       title: "Leaves",
-      gif: "assets/gifs/calendar.gif",
-      gradient: [Color(0xFFA5D6A7), Color(0xFFE8F5E9)],
-      icon: Color(0xFF43A047),
+      subtitle: "Apply & track",
+      iconData: Icons.event_available_rounded,
+      accentColor: Color(0xFF16A34A),
       screen: AppScreen.leaves,
     ),
     _QuickAction(
       title: "Payroll",
-      gif: "assets/gifs/salary.gif",
-      gradient: [Color(0xFFCE93D8), Color(0xFFF3E5F5)],
-      icon: Color(0xFF8E24AA),
+      subtitle: "Payslips",
+      iconData: Icons.account_balance_wallet_outlined,
+      accentColor: Color(0xFF7C3AED),
       screen: AppScreen.payroll,
     ),
     _QuickAction(
-      title: "Holiday",
-      gif: "assets/gifs/island.gif",
-      gradient: [Color(0xFF80CBC4), Color(0xFFE0F2F1)],
-      icon: Color(0xFF00897B),
+      title: "Holidays",
+      subtitle: "Calendar",
+      iconData: Icons.calendar_month_rounded,
+      accentColor: Color(0xFF0D9488),
       screen: AppScreen.holiday,
     ),
     _QuickAction(
       title: "Polls",
-      gif: "assets/gifs/voting.gif",
-      gradient: [Color(0xFF9FA8DA), Color(0xFFE8EAF6)],
-      icon: Color(0xFF3949AB),
+      subtitle: "Vote now",
+      iconData: Icons.poll_outlined,
+      accentColor: Color(0xFF4F46E5),
       screen: AppScreen.polls,
     ),
     _QuickAction(
-      title: "Announcement",
-      gif: "assets/gifs/marketing.gif",
-      gradient: [Color(0xFFF48FB1), Color(0xFFFCE4EC)],
-      icon: Color(0xFFD81B60),
+      title: "Updates",
+      subtitle: "Notices",
+      iconData: Icons.campaign_outlined,
+      accentColor: Color(0xFFDB2777),
       screen: AppScreen.announcement,
     ),
     _QuickAction(
       title: "Combo Off",
-      gif: "assets/gifs/beach.gif",
-      gradient: [Color(0xFFB0BEC5), Color(0xFFECEFF1)],
-      icon: Color(0xFF546E7A),
+      subtitle: "Comp-off",
+      iconData: Icons.event_repeat_rounded,
+      accentColor: Color(0xFF0284C7),
       screen: AppScreen.combooff,
     ),
     _QuickAction(
-      title: "Award",
-      gif: "assets/gifs/trophy.gif",
-      gradient: [Color(0xFFBCAAA4), Color(0xFFEFEBE9)],
-      icon: Color(0xFF6D4C41),
+      title: "Awards",
+      subtitle: "Recognition",
+      iconData: Icons.emoji_events_outlined,
+      accentColor: Color(0xFFD97706),
       screen: AppScreen.award,
     ),
   ];
@@ -264,6 +278,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     _locationSub?.cancel();
     _locationSub = null;
     _addressDebounce?.cancel();
+    _locationBanner.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _animationController.dispose();
     super.dispose();
@@ -453,15 +468,23 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   void _startLocationStream() {
     _locationSub?.cancel();
-    _locationSub = LocationService.locationStream().listen(
-          (pos) {
+    _locationSub = LocationService.locationStream(
+      distanceFilterMeters: 50,
+    ).listen(
+      (pos) {
         if (!mounted) return;
-        setState(() {
-          _currentLatLng = pos;
-          _deviceLocation =
-          "${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}";
-          _loadingAddress = true;
-        });
+        _currentLatLng = pos;
+        _deviceLocation =
+            "${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}";
+
+        if (_lastGeocodedLatLng != null) {
+          final movedMeters = const Distance().as(
+            LengthUnit.Meter,
+            _lastGeocodedLatLng!,
+            pos,
+          );
+          if (movedMeters < 50) return;
+        }
         _debouncedReverseGeocode(pos);
       },
       onError: (e) => debugPrint('Location stream error: $e'),
@@ -470,21 +493,22 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   void _debouncedReverseGeocode(LatLng pos) {
     _addressDebounce?.cancel();
-    _addressDebounce = Timer(const Duration(milliseconds: 800), () async {
+    _addressDebounce = Timer(const Duration(milliseconds: 900), () async {
       try {
         final location = await _geocodingService.reverseGeocode(
           pos.latitude,
           pos.longitude,
         );
         if (!mounted) return;
-        setState(() {
-          _address = location.address ?? "Unknown location";
-          _loadingAddress = false;
-        });
+        _lastGeocodedLatLng = pos;
+        _updateLocationBanner(
+          address: location.address ?? "Unknown location",
+          isLoading: false,
+        );
       } catch (e) {
         debugPrint('Reverse geocode failed: $e');
         if (!mounted) return;
-        setState(() => _loadingAddress = false);
+        _updateLocationBanner(isLoading: false);
       }
     });
   }
@@ -509,23 +533,29 @@ class _DashboardScreenState extends State<DashboardScreen>
             setState(() {
               _hasLocationPermission = true;
               _isLocationDenied = false;
-              _address = "Getting location...";
             });
+            _updateLocationBanner(address: "Getting location...", isLoading: true);
             _startLocationStream();
             await _getLocationAndAddress();
           } else if (result.isPermanentlyDenied) {
             setState(() {
               _isLocationPermanentlyDenied = true;
-              _address =
-              "Location permission permanently denied. Please enable in app settings.";
             });
+            _updateLocationBanner(
+              address:
+                  "Location permission permanently denied. Please enable in app settings.",
+              isLoading: false,
+            );
             _showLocationPermissionDialog();
           } else {
             setState(() {
               _isLocationDenied = true;
-              _address =
-              "Location permission denied. Please enable to use location features.";
             });
+            _updateLocationBanner(
+              address:
+                  "Location permission denied. Please enable to use location features.",
+              isLoading: false,
+            );
           }
         } else if (_isLocationPermanentlyDenied) {
           _showLocationPermissionDialog();
@@ -536,9 +566,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
     } catch (e) {
       debugPrint('Error checking location permissions: $e');
-      setState(() {
-        _address = "Error checking permissions: $e";
-      });
+      _updateLocationBanner(
+        address: "Error checking permissions: $e",
+        isLoading: false,
+      );
     }
   }
 
@@ -653,7 +684,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Future<void> _loadData() async {
-    setState(() => _loadingAddress = true);
     final authService = AuthService();
     User? user = await authService.getCurrentUser();
     try {
@@ -664,7 +694,6 @@ class _DashboardScreenState extends State<DashboardScreen>
       setState(() {
         _currentUser = user;
         _currentAvatar = avatar;
-        _loadingAddress = false;
       });
     }
   }
@@ -696,9 +725,37 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Future<void> _refreshData() async {
-    _geoFenceService.clearCache();
-    await _checkLocationPermissions();
-    await _loadTodayAttendance();
+    if (_isRefreshing) return;
+    final now = DateTime.now();
+    if (_lastManualRefreshAt != null &&
+        now.difference(_lastManualRefreshAt!) < const Duration(seconds: 2)) {
+      return;
+    }
+    _isRefreshing = true;
+    _lastManualRefreshAt = now;
+    try {
+      _geoFenceService.clearCache();
+      if (!_hasLocationPermission) {
+        await _checkLocationPermissions();
+      } else {
+        await Future.wait([
+          _loadTodayAttendance(),
+          if (_dayTimeKey.currentState != null)
+            _dayTimeKey.currentState!.refresh(),
+        ]);
+        final current = await LocationService.getCurrentLocation();
+        if (current != null && mounted) {
+          _currentLatLng = current;
+          final movedEnough = _lastGeocodedLatLng == null ||
+              const Distance().as(LengthUnit.Meter, _lastGeocodedLatLng!, current) >= 50;
+          if (movedEnough) {
+            _debouncedReverseGeocode(current);
+          }
+        }
+      }
+    } finally {
+      _isRefreshing = false;
+    }
   }
 
   Future<void> _loadAppInfo() async {
@@ -735,54 +792,58 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> _getLocationAndAddress() async {
     try {
-      setState(() {
-        _loadingAddress = true;
-        _address = "Getting location...";
-      });
+      if (_address.startsWith('Waiting') || _address.startsWith('Location')) {
+        _updateLocationBanner(address: "Getting location...", isLoading: true);
+      }
 
       final hasPermission = await Permission.location.isGranted;
       if (!hasPermission) {
-        setState(() {
-          _address = "Location permission required";
-          _loadingAddress = false;
-          _hasLocationPermission = false;
-        });
+        _updateLocationBanner(
+          address: "Location permission required",
+          isLoading: false,
+        );
+        if (mounted && _hasLocationPermission) {
+          setState(() => _hasLocationPermission = false);
+        }
         await _checkLocationPermissions();
         return;
       }
 
       final current = await LocationService.getCurrentLocation();
       if (current == null) {
-        setState(() {
-          _address = "Unable to get location";
-          _loadingAddress = false;
-        });
+        _updateLocationBanner(
+          address: "Unable to get location",
+          isLoading: false,
+        );
         return;
       }
 
       _currentLatLng = current;
+      _deviceLocation =
+          "${current.latitude.toStringAsFixed(4)}, ${current.longitude.toStringAsFixed(4)}";
       final location = await _geocodingService.reverseGeocode(
         current.latitude,
         current.longitude,
       );
 
       if (mounted) {
-        setState(() {
-          _address = location.address ?? "Unknown location";
-          _deviceLocation =
-          "${current.latitude.toStringAsFixed(4)}, ${current.longitude.toStringAsFixed(4)}";
-          _loadingAddress = false;
-          _hasLocationPermission = true;
-        });
+        _lastGeocodedLatLng = current;
+        _updateLocationBanner(
+          address: location.address ?? "Unknown location",
+          isLoading: false,
+        );
+        if (!_hasLocationPermission) {
+          setState(() => _hasLocationPermission = true);
+        }
       }
 
       await _loadTodayAttendance();
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _address = "Location error: $e";
-          _loadingAddress = false;
-        });
+        _updateLocationBanner(
+          address: "Location error: $e",
+          isLoading: false,
+        );
       }
       debugPrint("Error getting location: $e");
     }
@@ -1617,11 +1678,14 @@ class _DashboardScreenState extends State<DashboardScreen>
         parentContext: context,
       ),
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(60),
-        child: TopBar(
-          address: _address,
-          isLoadingAddress: _loadingAddress,
-          avatarUrl: _currentUser?.profilePicture,
+        preferredSize: const Size.fromHeight(64),
+        child: ValueListenableBuilder<({String address, bool isLoading})>(
+          valueListenable: _locationBanner,
+          builder: (_, loc, __) => TopBar(
+            address: loc.address,
+            isLoadingAddress: loc.isLoading,
+            avatarUrl: _currentUser?.profilePicture,
+          ),
         ),
       ),
       body: RefreshIndicator(
@@ -1632,12 +1696,23 @@ class _DashboardScreenState extends State<DashboardScreen>
           enabled: _isInitialLoading,
           child: ListView(
             padding: const EdgeInsets.only(bottom: 32),
-            physics: const AlwaysScrollableScrollPhysics(),
+            physics: const ClampingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             children: [
-              const SizedBox(height: DashboardDesign.lg),
-              const DayTimeWidget(),
               const SizedBox(height: DashboardDesign.md),
-              if (!_isInitialLoading) const UpdateBanner(),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: DashboardDesign.md,
+                ),
+                child: DayTimeWidget(key: _dayTimeKey),
+              ),
+              const SizedBox(height: DashboardDesign.sm + 4),
+              if (!_isInitialLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+                  child: UpdateBanner(),
+                ),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: DashboardDesign.md,
@@ -1665,16 +1740,15 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               ),
 
-              const SizedBox(height: DashboardDesign.lg),
-
               // ─────────────────────────────────────────────
-              // QUICK ACTIONS — horizontal scroll (compact)
+              // WORKSPACE — clean 3-column enterprise grid
               // ─────────────────────────────────────────────
               _buildSectionHeader(
-                title: 'Quick Actions',
-                subtitle: 'Swipe to explore all features',
+                title: 'Workspace',
+                subtitle: 'Quick access to daily tools',
+                isDark: isDark,
               ),
-              _buildHorizontalActions(),
+              _buildQuickActionsGrid(isDark),
 
               // ─────────────────────────────────────────────
               // ANNOUNCEMENTS
@@ -1682,12 +1756,15 @@ class _DashboardScreenState extends State<DashboardScreen>
               _buildSectionHeader(
                 title: 'Announcements',
                 subtitle: 'Latest updates from your team',
+                isDark: isDark,
+                trailing: TextButton(
+                  onPressed: () => _navigateTo(AppScreen.announcement),
+                  child: const Text('View all'),
+                ),
               ),
               const Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: DashboardDesign.md,
-                ),
-                child: AnnouncementsHomeWidget(),
+                padding: EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+                child: AnnouncementsHomeWidget(showHeader: false),
               ),
 
               // ─────────────────────────────────────────────
@@ -1696,9 +1773,16 @@ class _DashboardScreenState extends State<DashboardScreen>
               _buildSectionHeader(
                 title: 'Holidays & Festivals',
                 subtitle: 'Upcoming celebrations',
+                isDark: isDark,
+                trailing: TextButton(
+                  onPressed: () => _navigateTo(AppScreen.holiday),
+                  child: const Text('View all'),
+                ),
               ),
-              const UpcomingFestivals(),
-              const SizedBox(height: DashboardDesign.lg),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+                child: UpcomingFestivals(showHeader: false),
+              ),
 
               // ─────────────────────────────────────────────
               // CELEBRATIONS
@@ -1706,18 +1790,25 @@ class _DashboardScreenState extends State<DashboardScreen>
               _buildSectionHeader(
                 title: 'Celebrations',
                 subtitle: 'Moments worth celebrating',
+                isDark: isDark,
+                trailing: TextButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const CelebrationScreen(),
+                      ),
+                    );
+                  },
+                  child: const Text('View all'),
+                ),
               ),
-              CelebrationWidget(
-                showHeader: true,
-                showViewAllButton: true,
-                onViewAllPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const CelebrationScreen(),
-                    ),
-                  );
-                },
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+                child: CelebrationWidget(
+                  showHeader: false,
+                  showViewAllButton: false,
+                ),
               ),
 
               const SizedBox(height: DashboardDesign.lg),
@@ -1734,20 +1825,21 @@ class _DashboardScreenState extends State<DashboardScreen>
     required String title,
     String? subtitle,
     Widget? trailing,
+    bool isDark = false,
   }) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
+        DashboardDesign.md,
         DashboardDesign.lg,
-        DashboardDesign.lg,
-        DashboardDesign.lg,
+        DashboardDesign.md,
         DashboardDesign.sm + 4,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 4,
-            height: 22,
+            width: 3.5,
+            height: 20,
             decoration: BoxDecoration(
               color: DashboardDesign.primary,
               borderRadius: BorderRadius.circular(2),
@@ -1760,20 +1852,22 @@ class _DashboardScreenState extends State<DashboardScreen>
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: DashboardDesign.textPrimary,
-                    letterSpacing: -0.3,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : DashboardDesign.textPrimary,
+                    letterSpacing: -0.2,
                   ),
                 ),
                 if (subtitle != null) ...[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: DashboardDesign.textMuted,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark
+                          ? const Color(0xFF94A3B8)
+                          : DashboardDesign.textSecondary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -1787,27 +1881,82 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  // ===================== HORIZONTAL QUICK ACTIONS =====================
+  // ===================== ENTERPRISE QUICK ACTIONS GRID =====================
 
-  Widget _buildHorizontalActions() {
-    return SizedBox(
-      height: 124,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: DashboardDesign.md),
-        physics: const BouncingScrollPhysics(),
+  Widget _buildQuickActionsGrid(bool isDark) {
+    final cardBg = isDark ? const Color(0xFF111827) : DashboardDesign.surface;
+    final cardBorder = isDark ? const Color(0xFF1F2937) : DashboardDesign.border;
+    final titleColor = isDark ? Colors.white : DashboardDesign.textPrimary;
+    final subColor =
+        isDark ? const Color(0xFF94A3B8) : DashboardDesign.textSecondary;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
         itemCount: _quickActions.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          childAspectRatio: 1.05,
+        ),
         itemBuilder: (_, i) {
           final action = _quickActions[i];
-          return SizedBox(
-            width: 104,
-            child: BouncyFeatureCard(
-              title: action.title,
-              gifAssetPath: action.gif,
-              gradientColors: action.gradient,
-              iconColor: action.icon,
+          return Material(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
               onTap: () => _navigateTo(action.screen),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: cardBorder),
+                  boxShadow: isDark ? null : DashboardDesign.softShadow,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: action.accentColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(
+                        action.iconData,
+                        color: action.accentColor,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      action.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      action.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        color: subColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           );
         },

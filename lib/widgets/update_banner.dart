@@ -30,65 +30,61 @@ class _UpdateBannerState extends State<UpdateBanner> {
       return const SizedBox.shrink();
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final mandatory = _status!.isMandatory;
     final latest = _status!.latest!;
     final accent =
-    mandatory ? AppDesign.primaryDark : AppDesign.primary;
+        mandatory ? const Color(0xFFD97706) : const Color(0xFF2563EB);
+    final bg = isDark ? const Color(0xFF111827) : Colors.white;
+    final border = mandatory
+        ? accent.withValues(alpha: 0.40)
+        : (isDark ? const Color(0xFF1F2937) : const Color(0xFFE5E7EB));
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppDesign.md,
-        AppDesign.sm,
-        AppDesign.md,
-        AppDesign.sm,
-      ),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: AppDesign.surface,
-        borderRadius: BorderRadius.circular(AppDesign.radiusLg),
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppDesign.radiusLg),
+          borderRadius: BorderRadius.circular(16),
           onTap: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const AppUpdateScreen()),
           ),
           child: Container(
-            padding: const EdgeInsets.all(AppDesign.md - 2),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppDesign.radiusLg),
-              border: Border.all(
-                color: AppDesign.primaryLight,
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppDesign.primary.withOpacity(0.10),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                  spreadRadius: -4,
-                ),
-              ],
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border),
+              boxShadow: isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.04),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                        spreadRadius: -4,
+                      ),
+                    ],
             ),
             child: Row(
               children: [
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
-                    color: accent.withOpacity(0.12),
-                    borderRadius:
-                    BorderRadius.circular(AppDesign.radiusSm),
-                    border: Border.all(
-                        color: accent.withOpacity(0.30)),
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(11),
                   ),
                   child: Icon(
                     mandatory
                         ? Icons.warning_amber_rounded
                         : Icons.system_update_rounded,
                     color: accent,
-                    size: 20,
+                    size: 19,
                   ),
                 ),
-                const SizedBox(width: AppDesign.sm + 4),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,30 +92,44 @@ class _UpdateBannerState extends State<UpdateBanner> {
                       Text(
                         mandatory
                             ? 'Mandatory update available'
-                            : 'Update available',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
+                            : 'App update available',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
                           fontSize: 13.5,
-                          color: AppDesign.textPrimary,
-                          letterSpacing: -0.2,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF0F172A),
                         ),
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
-                        'Tap to install v${latest['versionName'] ?? ''}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppDesign.textMuted,
-                          fontWeight: FontWeight.w600,
+                        'Version ${latest['versionName'] ?? ''} is ready to install',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark
+                              ? const Color(0xFF94A3B8)
+                              : const Color(0xFF64748B),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: AppDesign.textMuted,
-                  size: 20,
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    'Update',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
                 ),
               ],
             ),

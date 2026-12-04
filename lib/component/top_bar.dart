@@ -21,7 +21,7 @@ class TopBar extends StatefulWidget implements PreferredSizeWidget {
   _TopBarState createState() => _TopBarState();
 
   @override
-  Size get preferredSize => const Size.fromHeight(80);
+  Size get preferredSize => const Size.fromHeight(64);
 }
 
 class _TopBarState extends State<TopBar> with RouteAware {
@@ -164,9 +164,12 @@ class _TopBarState extends State<TopBar> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? const Color(0xFF1E2640) : Colors.white;
-    final textPrimary = isDark ? const Color(0xFFF8FAFC) : Colors.black87;
-    final textSecondary = isDark ? const Color(0xFF94A3B8) : Colors.grey[600];
+    final surface = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final border = isDark ? const Color(0xFF1E293B) : const Color(0xFFE5E7EB);
+    final pillBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
+    final textPrimary = isDark ? const Color(0xFFF8FAFC) : const Color(0xFF0F172A);
+    final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    const accent = Color(0xFF0F766E);
 
     final addressParts = _splitAddress(widget.address);
     final firstPart = addressParts[0];
@@ -175,15 +178,7 @@ class _TopBarState extends State<TopBar> with RouteAware {
     return Container(
       decoration: BoxDecoration(
         color: surface,
-        boxShadow: isDark
-            ? []
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        border: Border(bottom: BorderSide(color: border, width: 1)),
       ),
       child: SafeArea(
         bottom: false,
@@ -191,142 +186,136 @@ class _TopBarState extends State<TopBar> with RouteAware {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              // ---- AVATAR with local image priority ----
+              // Avatar / Drawer trigger
               GestureDetector(
                 onTap: widget.onAvatarTap ??
-                        () => Scaffold.of(context).openDrawer(),
-                child: Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.blue[100]!, width: 2.5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.blue.withOpacity(0.15),
-                        blurRadius: 10,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: _isLoadingAvatar
-                      ? CircleAvatar(
-                    radius: 22,
-                    backgroundColor: Colors.grey[200],
-                    child: const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.blue,
-                      ),
-                    ),
-                  )
-                      : CircleAvatar(
-                    radius: 22,
-                    backgroundColor: Colors.grey[100],
-                    child: CircleAvatar(
-                      radius: 20,
-                      backgroundImage: _getProfileImage(),
-                      // Fallback to initials
-                      child: _hasLocalAvatar == false &&
-                          (widget.avatarUrl == null ||
-                              widget.avatarUrl!.isEmpty)
-                          ? Text(
-                        'U',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.blue[700],
+                    () => Scaffold.of(context).openDrawer(),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isDark
+                              ? const Color(0xFF334155)
+                              : const Color(0xFFCBD5E1),
+                          width: 1.5,
                         ),
-                      )
-                          : null,
+                      ),
+                      child: _isLoadingAvatar
+                          ? CircleAvatar(
+                              radius: 18,
+                              backgroundColor: pillBg,
+                              child: const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: accent,
+                                ),
+                              ),
+                            )
+                          : CircleAvatar(
+                              radius: 18,
+                              backgroundColor: pillBg,
+                              backgroundImage: _getProfileImage(),
+                              child: !_hasLocalAvatar &&
+                                      (widget.avatarUrl == null ||
+                                          widget.avatarUrl!.isEmpty)
+                                  ? Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 18,
+                                      color: textSecondary,
+                                    )
+                                  : null,
+                            ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.menu_rounded,
+                      size: 20,
+                      color: textSecondary,
+                    ),
+                  ],
                 ),
               ),
 
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
 
-              // ---- ADDRESS + LOCATION ICON ----
+              // Location Pill
               Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: widget.isLoadingAddress
-                          ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _buildSkeleton(
-                              width: 120, height: 18, borderRadius: 4),
-                          const SizedBox(height: 6),
-                          _buildSkeleton(
-                              width: 180, height: 14, borderRadius: 4),
-                        ],
-                      )
-                          : Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (firstPart.isNotEmpty)
-                            Text(
-                              firstPart,
-                              style: TextStyle(
-                                color: textPrimary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 17,
-                                letterSpacing: -0.5,
-                                height: 1.2,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                              textAlign: TextAlign.right,
-                            ),
-                          if (restPart.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              restPart,
-                              style: TextStyle(
-                                color: textSecondary,
-                                fontWeight: FontWeight.w400,
-                                fontSize: 13,
-                                height: 1.3,
-                                letterSpacing: -0.2,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                              textAlign: TextAlign.right,
-                            ),
-                          ],
-                        ],
-                      ),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 245),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 7,
                     ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Colors.blue[400]!, Colors.blue[600]!],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.blue.withOpacity(0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
+                    decoration: BoxDecoration(
+                      color: pillBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                        ],
-                      ),
-                      child: Image.asset(
-                        'assets/location.png',
-                        width: 22,
-                        height: 22,
-                        color: Colors.white,
-                      ),
+                          child: const Icon(
+                            Icons.location_on_rounded,
+                            size: 15,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: widget.isLoadingAddress
+                              ? _buildSkeleton(
+                                  width: 120,
+                                  height: 12,
+                                  borderRadius: 4,
+                                )
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (firstPart.isNotEmpty)
+                                      Text(
+                                        firstPart,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: textPrimary,
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                    if (restPart.isNotEmpty)
+                                      Text(
+                                        restPart,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: textSecondary,
+                                          fontSize: 11,
+                                          height: 1.2,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],

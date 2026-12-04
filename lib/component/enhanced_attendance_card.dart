@@ -13,13 +13,13 @@ class AttendanceDesign {
 
   static const double radiusSm = 10;
   static const double radiusMd = 14;
-  static const double radiusLg = 20;
+  static const double radiusLg = 18;
   static const double radiusXl = 24;
 
   // Neutral palette
   static const Color surface = Colors.white;
   static const Color surfaceMuted = Color(0xFFF8FAFC);
-  static const Color border = Color(0xFFEAECEF);
+  static const Color border = Color(0xFFE5E7EB);
   static const Color textPrimary = Color(0xFF1A1D26);
   static const Color textSecondary = Color(0xFF6B7280);
   static const Color textMuted = Color(0xFF9CA3AF);
@@ -203,62 +203,37 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final surface = isDark ? const Color(0xFF1E2640) : AttendanceDesign.surface;
-    final border = isDark ? const Color(0xFF2D3748) : AttendanceDesign.border;
+    final surface = isDark ? const Color(0xFF111827) : AttendanceDesign.surface;
+    final border = isDark ? const Color(0xFF1F2937) : AttendanceDesign.border;
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 350),
       curve: Curves.easeOutCubic,
       margin: const EdgeInsets.symmetric(horizontal: 0),
       decoration: BoxDecoration(
         color: surface,
         borderRadius: BorderRadius.circular(AttendanceDesign.radiusLg),
         border: Border.all(color: border, width: 1),
+        boxShadow: isDark ? null : AttendanceDesign.softShadow,
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AttendanceDesign.radiusLg),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ===== ACCENT HEADER BAR =====
-            _buildAccentBar(),
-
-            Padding(
-              padding: const EdgeInsets.all(AttendanceDesign.md + 2),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(),
-                  const SizedBox(height: AttendanceDesign.md + 2),
-                  _buildDivider(),
-                  const SizedBox(height: AttendanceDesign.md + 2),
-                  _buildTimeInfoRow(),
-                  const SizedBox(height: AttendanceDesign.md),
-                  _buildInfoChips(),
-                  if (_hasDeviceOrLocationInfo()) ...[
-                    const SizedBox(height: AttendanceDesign.sm + 4),
-                    _buildDeviceLocationSection(),
-                  ],
-                  const SizedBox(height: AttendanceDesign.md + 4),
-                  _buildActionButtons(),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ===================== ACCENT BAR =====================
-
-  Widget _buildAccentBar() {
-    return Container(
-      height: 4,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _stateColor,
-            _stateColor.withOpacity(0.6),
+            _buildHeader(),
+            const SizedBox(height: 14),
+            _buildDivider(),
+            const SizedBox(height: 14),
+            _buildTimeInfoRow(),
+            const SizedBox(height: 12),
+            _buildInfoChips(),
+            if (_hasDeviceOrLocationInfo()) ...[
+              const SizedBox(height: 10),
+              _buildDeviceLocationSection(),
+            ],
+            const SizedBox(height: 16),
+            _buildActionButtons(),
           ],
         ),
       ),
@@ -271,23 +246,18 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Status icon container
         AnimatedContainer(
-          duration: const Duration(milliseconds: 400),
-          width: 48,
-          height: 48,
+          duration: const Duration(milliseconds: 300),
+          width: 40,
+          height: 40,
           decoration: BoxDecoration(
-            color: _stateSoftColor,
-            borderRadius: BorderRadius.circular(AttendanceDesign.radiusSm + 2),
-            border: Border.all(
-              color: _stateBorderColor,
-              width: 1,
-            ),
+            color: _stateColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(11),
           ),
           child: Icon(
             _getHeaderIcon(),
             color: _stateColor,
-            size: 22,
+            size: 20,
           ),
         ),
         const SizedBox(width: AttendanceDesign.md - 2),
