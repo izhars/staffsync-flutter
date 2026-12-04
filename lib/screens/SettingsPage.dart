@@ -4,7 +4,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:staffsync/screens/feedback_screen.dart';
 import 'package:staffsync/screens/privacy_permissions_screen.dart';
+import '../models/user.dart';
 import '../providers/theme_provider.dart';
+import '../services/auth_service.dart';
+import '../services/face_service.dart';
 import '../services/notification_preference_service.dart';
 import 'about_page.dart';
 import 'appearance_screen.dart';
@@ -18,6 +21,7 @@ import 'notification_settings_page.dart';
 import 'office_location_screen.dart';
 import 'face/face_enrollment_screen.dart';
 import 'face/face_test_menu_screen.dart';
+import 'face/hr_face_bypass_screen.dart';
 import 'onboarding_screen.dart';
 import 'payroll_screen.dart';
 import 'policy_screen.dart';
@@ -92,6 +96,8 @@ class _SettingsPageState extends State<SettingsPage> {
   bool _hapticEnabled = true;
   bool _loading = true;
   bool _busy = false;
+  bool _isHrAdmin = false;
+  User? _currentUser;
 
   @override
   void initState() {
@@ -101,12 +107,21 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _loadSetting() async {
     final prefs = await SharedPreferences.getInstance();
+    final authService = AuthService();
+    final role = (await authService.getUserRole())?.toLowerCase().trim() ?? '';
+    final isHr = role == 'hr_admin' || role == 'superadmin' || role == 'platform_admin';
+    User? user = await authService.getCurrentUser();
+    try {
+      user = await authService.fetchMe(forceRefresh: true);
+    } catch (_) {}
 
     if (!mounted) return;
 
     setState(() {
       _lockEnabled = prefs.getBool('app_lock_enabled') ?? false;
       _hapticEnabled = prefs.getBool('haptic_enabled') ?? true;
+      _isHrAdmin = isHr;
+      _currentUser = user;
     });
 
     try {
@@ -306,9 +321,36 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _openPolicies() => _push(const PolicyScreen());
 
-  void _openFaceEnrollment() => _push(const FaceEnrollmentScreen());
-
   void _openFaceTestMenu() => _push(const FaceTestMenuScreen());
+
+  void _openHrFaceBypass() => _push(const HrFaceBypassScreen());
+
+  Future<void> _openSelfFaceBypass() async {
+    final user = _currentUser ?? await AuthService().getCurrentUser();
+    if (!mounted) return;
+    final displayName =
+        (user?.fullName.isNotEmpty == true ? user!.fullName : user?.employeeId) ??
+            'My Account';
+    await showFaceBypassBottomSheet(
+      context: context,
+      displayName: displayName,
+      activeUntil: user?.faceBypassUntil,
+      existingReason: user?.faceBypassReason,
+      onSubmit: ({required enabled, required durationHours, required reason}) {
+        return FaceService().setOwnFaceBypass(
+          enabled: enabled,
+          durationHours: durationHours,
+          reason: reason,
+        );
+      },
+      onSuccess: () async {
+        final refreshed = await AuthService().getCurrentUser();
+        if (mounted) {
+          setState(() => _currentUser = refreshed);
+        }
+      },
+    );
+  }
 
   void _openAppearance() => _push(const AppearanceScreen());
 
@@ -392,15 +434,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         busy: _busy,
                       ),
                       _divider(),
-                      _buildNavTile(
-                        icon: Icons.face_retouching_natural_rounded,
-                        iconBg: const Color(0xFFF3E8FF),
-                        iconColor: const Color(0xFF9333EA),
-                        title: 'Face Biometric ID',
-                        subtitle: 'Register or update your face for punch-in',
-                        onTap: _openFaceEnrollment,
-                      ),
-                      _divider(),
                       _buildSwitchTile(
                         icon: Icons.verified_user_outlined,
                         iconBg: const Color(0xFFFEF3C7),
@@ -476,10 +509,40 @@ class _SettingsPageState extends State<SettingsPage> {
                         subtitle: 'Check-in location and radius',
                         onTap: _openGeofence,
                       ),
+                      _divider(),
+                      _buildNavTile(
+                        icon: Icons.my_location_rounded,
+                        iconBg: _currentUser?.hasActiveFaceBypass == true
+                            ? const Color(0xFFDCFCE7)
+                            : const Color(0xFFEFF6FF),
+                        iconColor: _currentUser?.hasActiveFaceBypass == true
+                            ? const Color(0xFF16A34A)
+                            : const Color(0xFF2563EB),
+                        title: 'Location-Only Face Bypass',
+                        subtitle: _currentUser?.hasActiveFaceBypass == true
+                            ? 'Active — punch in/out using GPS only'
+                            : 'Allow temporary GPS-only punch without face verification',
+                        onTap: _openSelfFaceBypass,
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 24),
+
+                if (_isHrAdmin) ...[
+                  _buildSectionHeader('HR Administration'),
+                  _buildCard(
+                    child: _buildNavTile(
+                      icon: Icons.admin_panel_settings_outlined,
+                      iconBg: const Color(0xFFEFF6FF),
+                      iconColor: const Color(0xFF2563EB),
+                      title: 'Team Face Bypasses',
+                      subtitle: 'Manage GPS-only face bypasses for employees',
+                      onTap: _openHrFaceBypass,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
 
                 // ── 5. DOCUMENTS & EMPLOYMENT ──
                 _buildSectionHeader('Documents & Employment'),

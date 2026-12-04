@@ -48,9 +48,6 @@ class FirebaseService {
       }
     });
 
-    // ✅ FCM foreground messages are handled centrally in NotificationService.
-    // Do NOT add FirebaseMessaging.onMessage.listen() here — it causes
-    // duplicate notification display and dedupe-filter drops.
     debugPrint('🔔 [FirebaseService] FCM setup complete (listeners in NotificationService)');
   }
 }

@@ -6,25 +6,36 @@ import 'package:geolocator/geolocator.dart';
 import '../models/geo_fence_location.dart';
 import '../services/geo_fence_service.dart';
 
-// ─── Shared design tokens (mirrors ShiftDesign) ──────────────────
+// ─── Map-specific design tokens (slate + cyan palette) ──────────
 class MapDesign {
-  static const Color bg = Color(0xFFF6F7FB);
+  static const Color bg = Color(0xFFF5F7FA);
   static const Color surface = Colors.white;
-  static const Color textPrimary = Color(0xFF1A1D26);
-  static const Color textSecondary = Color(0xFF6B7280);
-  static const Color textMuted = Color(0xFF9CA3AF);
-  static const Color border = Color(0xFFEAECEF);
-  static const Color primary = Color(0xFF0F766E);
-  static const Color primarySoft = Color(0xFFF0FDFA);
-  static const Color danger = Color(0xFFDC2626);
-  static const Color warning = Color(0xFFD97706);
+  static const Color textPrimary = Color(0xFF1E293B);      // slate-800
+  static const Color textSecondary = Color(0xFF64748B);    // slate-500
+  static const Color textMuted = Color(0xFF94A3B8);        // slate-400
+  static const Color border = Color(0xFFE2E8F0);           // slate-200
+
+  // Primary — electric cyan / sky
+  static const Color primary = Color(0xFF0EA5E9);          // sky-500
+  static const Color primaryDark = Color(0xFF0284C7);      // sky-600
+  static const Color primarySoft = Color(0xFFE0F2FE);      // sky-100
+  static const Color primaryLight = Color(0xFF7DD3FC);     // sky-300
+
+  // Semantic
+  static const Color danger = Color(0xFFEF4444);           // red-500
+  static const Color dangerSoft = Color(0xFFFEE2E2);
+  static const Color warning = Color(0xFFF59E0B);          // amber-500
+  static const Color success = Color(0xFF10B981);          // emerald-500
+
+  // My-location dot
+  static const Color meDot = Color(0xFF6366F1);            // indigo-500
 
   static const double radiusMd = 18;
   static const double radiusLg = 24;
 
   static List<BoxShadow> get softShadow => [
     BoxShadow(
-      color: Colors.black.withOpacity(0.06),
+      color: const Color(0xFF0F172A).withOpacity(0.06),
       blurRadius: 16,
       offset: const Offset(0, 6),
       spreadRadius: -4,
@@ -52,7 +63,6 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
   LatLng? _myPosition;
   bool _locating = false;
 
-  // Default center = Gurugram (from your API sample)
   static const LatLng _defaultCenter = LatLng(28.4094, 77.0486);
 
   @override
@@ -132,14 +142,14 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
         lat += p.latitude;
         lng += p.longitude;
       }
-      return LatLng(lat / loc.polylinePoints.length, lng / loc.polylinePoints.length);
+      return LatLng(
+          lat / loc.polylinePoints.length, lng / loc.polylinePoints.length);
     }
     return _defaultCenter;
   }
 
   double _zoomFor(GeoFenceLocation loc) {
     if (loc.isCircle) {
-      // Simple heuristic: bigger radius → zoom out
       if (loc.radiusMeters > 1000) return 13;
       if (loc.radiusMeters > 500) return 14;
       if (loc.radiusMeters > 200) return 15;
@@ -154,7 +164,8 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
       backgroundColor: MapDesign.bg,
       appBar: _buildAppBar(),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: MapDesign.primary))
+          ? const Center(
+          child: CircularProgressIndicator(color: MapDesign.primary))
           : _error != null
           ? _errorView()
           : Stack(
@@ -170,33 +181,182 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
 
   // ── AppBar ──────────────────────────────────────────────────
   PreferredSizeWidget _buildAppBar() {
-    return AppBar(
-      backgroundColor: MapDesign.bg,
-      surfaceTintColor: MapDesign.bg,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      leading: Padding(
-        padding: const EdgeInsets.only(left: 12),
-        child: IconButton(
-          onPressed: () => Navigator.pop(context),
-          style: IconButton.styleFrom(
-            backgroundColor: MapDesign.surface,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(148),   // ← was 120
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [MapDesign.primary, MapDesign.primaryDark],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          icon: const Icon(Icons.arrow_back_ios_new_rounded,
-              size: 18, color: MapDesign.textPrimary),
+          borderRadius: const BorderRadius.vertical(
+            bottom: Radius.circular(24),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: MapDesign.primary.withOpacity(0.28),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+              spreadRadius: -6,
+            ),
+          ],
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // ── Top row: back + title + refresh ──
+                Row(
+                  children: [
+                    Material(
+                      color: Colors.white.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => Navigator.pop(context),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Geo-Fence Map',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'View your configured zones',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.white70,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Material(
+                      color: Colors.white.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: _loading ? null : _load,
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Icon(
+                            Icons.refresh_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                // ── Bottom row: live stats strip ──
+                Row(
+                  children: [
+                    _headerStat(
+                      icon: Icons.shield_rounded,
+                      label: 'Zones',
+                      value: '${_locations.length}',
+                    ),
+                    const SizedBox(width: 10),
+                    _headerStat(
+                      icon: Icons.radio_button_unchecked_rounded,
+                      label: 'Circles',
+                      value:
+                      '${_locations.where((l) => l.isCircle).length}',
+                    ),
+                    const SizedBox(width: 10),
+                    _headerStat(
+                      icon: Icons.alt_route_rounded,
+                      label: 'Corridors',
+                      value:
+                      '${_locations.where((l) => l.isPolyline).length}',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
-      title: const Text(
-        'Geo-Fence Map',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w800,
-          color: MapDesign.textPrimary,
-          letterSpacing: -0.3,
+    );
+  }
+
+  Widget _headerStat({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withOpacity(0.18)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.white, size: 16),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: -0.3,
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withOpacity(0.75),
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      centerTitle: true,
     );
   }
 
@@ -205,7 +365,8 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
     return FlutterMap(
       mapController: _mapController,
       options: MapOptions(
-        initialCenter: _selected != null ? _centerOf(_selected!) : _defaultCenter,
+        initialCenter:
+        _selected != null ? _centerOf(_selected!) : _defaultCenter,
         initialZoom: _selected != null ? _zoomFor(_selected!) : 15,
         minZoom: 3,
         maxZoom: 19,
@@ -216,11 +377,9 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
           userAgentPackageName: 'com.staffsync.app',
         ),
-        // ── Geofence layers ──
         CircleLayer(circles: _buildCircles()),
         PolylineLayer(polylines: _buildPolylines()),
         MarkerLayer(markers: _buildMarkers()),
-        // ── My location ──
         if (_myPosition != null)
           MarkerLayer(
             markers: [
@@ -231,11 +390,11 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFF2563EB),
+                    color: MapDesign.meDot,
                     border: Border.all(color: Colors.white, width: 3),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF2563EB).withOpacity(0.4),
+                        color: MapDesign.meDot.withOpacity(0.4),
                         blurRadius: 12,
                         spreadRadius: 2,
                       ),
@@ -304,7 +463,6 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
       final selected = _selected?.id == loc.id;
       final isCircle = loc.isCircle;
 
-      // For polyline we still put a label at the midpoint
       markers.add(
         Marker(
           point: point,
@@ -318,14 +476,14 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
               children: [
                 if (!isCircle)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: selected ? MapDesign.primary : Colors.white,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: selected
-                            ? MapDesign.primary
-                            : MapDesign.border,
+                        color:
+                        selected ? MapDesign.primary : MapDesign.border,
                       ),
                       boxShadow: MapDesign.softShadow,
                     ),
@@ -335,7 +493,8 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
                         Icon(
                           Icons.alt_route_rounded,
                           size: 12,
-                          color: selected ? Colors.white : MapDesign.primary,
+                          color:
+                          selected ? Colors.white : MapDesign.primary,
                         ),
                         const SizedBox(width: 4),
                         Flexible(
@@ -361,7 +520,8 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
                     decoration: BoxDecoration(
                       color: selected ? MapDesign.primary : Colors.white,
                       shape: BoxShape.circle,
-                      border: Border.all(color: MapDesign.primary, width: 2),
+                      border:
+                      Border.all(color: MapDesign.primary, width: 2),
                       boxShadow: MapDesign.softShadow,
                     ),
                     child: Icon(
@@ -399,7 +559,7 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
               width: 8,
               height: 8,
               decoration: const BoxDecoration(
-                color: Color(0xFF059669),
+                color: MapDesign.success,
                 shape: BoxShape.circle,
               ),
             ),
@@ -499,7 +659,8 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
           decoration: BoxDecoration(
             color: MapDesign.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.08),
@@ -521,7 +682,6 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
               ),
               const SizedBox(height: 12),
               ConstrainedBox(
-                // ✅ hard cap — never overflows, scrolls horizontally
                 constraints: const BoxConstraints(maxHeight: 132),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
@@ -546,7 +706,6 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         width: 200,
-        // ✅ no fixed height — let it hug content
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: selected ? MapDesign.primarySoft : MapDesign.surface,
@@ -558,7 +717,7 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
           boxShadow: selected ? MapDesign.softShadow : null,
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min, // ✅ was the missing piece
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -567,7 +726,8 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: selected ? MapDesign.primary : MapDesign.primarySoft,
+                    color:
+                    selected ? MapDesign.primary : MapDesign.primarySoft,
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Icon(
@@ -587,7 +747,9 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
-                      color: selected ? MapDesign.primary : MapDesign.textPrimary,
+                      color: selected
+                          ? MapDesign.primaryDark
+                          : MapDesign.textPrimary,
                       letterSpacing: -0.2,
                     ),
                   ),
@@ -605,7 +767,7 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
                 color: MapDesign.textSecondary,
               ),
             ),
-            const SizedBox(height: 8), // ✅ was Spacer() — now deterministic
+            const SizedBox(height: 8),
             Row(
               children: [
                 Flexible(
@@ -657,7 +819,7 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
           decoration: BoxDecoration(
             color: MapDesign.surface,
             borderRadius: BorderRadius.circular(MapDesign.radiusLg),
-            border: Border.all(color: const Color(0xFFFECACA)),
+            border: Border.all(color: MapDesign.dangerSoft),
             boxShadow: MapDesign.softShadow,
           ),
           child: Column(
@@ -667,7 +829,7 @@ class _GeoFenceMapScreenState extends State<GeoFenceMapScreen> {
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEE2E2),
+                  color: MapDesign.dangerSoft,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: const Icon(Icons.map_outlined,

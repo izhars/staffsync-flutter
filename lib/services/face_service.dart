@@ -1,4 +1,5 @@
 // services/face_service.dart
+import '../../services/auth_service.dart';
 import '../../services/network_service.dart';
 
 class FaceVerifyResult {
@@ -119,5 +120,40 @@ class FaceService {
 
   Future<Map<String, dynamic>> deleteOwnFace() async {
     return await _network.delete('/face/enrollments');
+  }
+
+  /// HR / Admin: Enable, extend, or revoke temporary GPS-only face bypass
+  /// for an employee (`PATCH /face/admin/bypass/:employeeId`).
+  Future<Map<String, dynamic>> setFaceBypass({
+    required String employeeId,
+    bool enabled = true,
+    int durationHours = 24,
+    String reason = '',
+  }) async {
+    final res = await _network.patch('/face/admin/bypass/$employeeId', {
+      'enabled': enabled,
+      'durationHours': durationHours,
+      'reason': reason,
+    });
+    return Map<String, dynamic>.from(res as Map);
+  }
+
+  /// Employee self-service: Enable, extend, or revoke temporary GPS-only face
+  /// bypass for the signed-in user (`PATCH /face/bypass`), and sync cached user.
+  Future<Map<String, dynamic>> setOwnFaceBypass({
+    bool enabled = true,
+    int durationHours = 24,
+    String reason = '',
+  }) async {
+    final res = await _network.patch('/face/bypass', {
+      'enabled': enabled,
+      'durationHours': durationHours,
+      'reason': reason,
+    });
+    final map = Map<String, dynamic>.from(res as Map);
+    if (map['success'] == true) {
+      await AuthService().refreshUserData();
+    }
+    return map;
   }
 }

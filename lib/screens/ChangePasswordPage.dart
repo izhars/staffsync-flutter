@@ -1,21 +1,33 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 
-// Re-using the same tokens as Settings/Dashboard
+// ─── Design tokens — slate + sky palette (from GeoFenceMapScreen) ───
 class _CPDesign {
-  static const Color bg = Color(0xFFF6F7FB);
+  static const Color bg = Color(0xFFF5F7FA);
   static const Color surface = Colors.white;
-  static const Color textPrimary = Color(0xFF1A1D26);
-  static const Color textSecondary = Color(0xFF6B7280);
-  static const Color border = Color(0xFFEAECEF);
-  static const Color primary = Color(0xFF0F766E);
+  static const Color textPrimary = Color(0xFF1E293B);      // slate-800
+  static const Color textSecondary = Color(0xFF64748B);    // slate-500
+  static const Color textMuted = Color(0xFF94A3B8);        // slate-400
+  static const Color border = Color(0xFFE2E8F0);           // slate-200
+
+  // Primary — electric cyan / sky
+  static const Color primary = Color(0xFF0EA5E9);          // sky-500
+  static const Color primaryDark = Color(0xFF0284C7);      // sky-600
+  static const Color primarySoft = Color(0xFFE0F2FE);      // sky-100
+  static const Color primaryLight = Color(0xFF7DD3FC);     // sky-300
+
+  // Semantic
+  static const Color danger = Color(0xFFEF4444);           // red-500
+  static const Color dangerSoft = Color(0xFFFEE2E2);
+  static const Color warning = Color(0xFFF59E0B);          // amber-500
+  static const Color success = Color(0xFF10B981);          // emerald-500
 
   static const double radiusMd = 18;
   static const double radiusLg = 24;
 
   static List<BoxShadow> get softShadow => [
     BoxShadow(
-      color: Colors.black.withOpacity(0.04),
+      color: const Color(0xFF0F172A).withOpacity(0.06),
       blurRadius: 16,
       offset: const Offset(0, 6),
       spreadRadius: -4,
@@ -67,7 +79,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
             'Password changed successfully ✅',
             style: TextStyle(fontWeight: FontWeight.w600),
           ),
-          backgroundColor: Colors.green.shade500,
+          backgroundColor: _CPDesign.success,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -94,7 +106,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           message,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        backgroundColor: Colors.red.shade400,
+        backgroundColor: _CPDesign.danger,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
@@ -108,39 +120,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _CPDesign.bg,
-      appBar: AppBar(
-        backgroundColor: _CPDesign.bg,
-        surfaceTintColor: _CPDesign.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: Padding(
-          padding: const EdgeInsets.only(left: 12),
-          child: IconButton(
-            onPressed: () => Navigator.pop(context),
-            style: IconButton.styleFrom(
-              backgroundColor: _CPDesign.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              size: 18,
-              color: _CPDesign.textPrimary,
-            ),
-          ),
-        ),
-        title: const Text(
-          'Change Password',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: _CPDesign.textPrimary,
-            letterSpacing: -0.3,
-          ),
-        ),
-        centerTitle: true,
-      ),
+      appBar: _buildAppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -149,12 +129,14 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Header card
+                const SizedBox(height: 8),
+
+                // Header card — sky gradient
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: [Color(0xFF0F766E), Color(0xFF14B8A6)],
+                      colors: [_CPDesign.primary, _CPDesign.primaryDark],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -162,9 +144,10 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                     BorderRadius.circular(_CPDesign.radiusLg),
                     boxShadow: [
                       BoxShadow(
-                        color: _CPDesign.primary.withOpacity(0.25),
+                        color: _CPDesign.primary.withOpacity(0.28),
                         blurRadius: 20,
                         offset: const Offset(0, 8),
+                        spreadRadius: -6,
                       ),
                     ],
                   ),
@@ -173,7 +156,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.2),
+                          color: Colors.white.withOpacity(0.18),
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: const Icon(
@@ -304,6 +287,7 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                       backgroundColor: _CPDesign.primary,
                       foregroundColor: Colors.white,
                       elevation: 0,
+                      shadowColor: _CPDesign.primary.withOpacity(0.3),
                       shape: RoundedRectangleBorder(
                         borderRadius:
                         BorderRadius.circular(_CPDesign.radiusMd),
@@ -331,6 +315,181 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  // ── AppBar — gradient sky header with stats strip (GeoFence style) ──
+  PreferredSizeWidget _buildAppBar() {
+    return PreferredSize(
+      preferredSize: const Size.fromHeight(148),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [_CPDesign.primary, _CPDesign.primaryDark],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: const BorderRadius.vertical(
+            bottom: Radius.circular(24),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: _CPDesign.primary.withOpacity(0.28),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+              spreadRadius: -6,
+            ),
+          ],
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Top row: back + title + lock icon
+                Row(
+                  children: [
+                    Material(
+                      color: Colors.white.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => Navigator.pop(context),
+                        child: const SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: Icon(
+                            Icons.arrow_back_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Change Password',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Keep your account secure',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.white70,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Material(
+                      color: Colors.white.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      child: const SizedBox(
+                        width: 40,
+                        height: 40,
+                        child: Icon(
+                          Icons.lock_reset_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                // Bottom row: live stats strip
+                Row(
+                  children: [
+                    _headerStat(
+                      icon: Icons.security_rounded,
+                      label: 'Security',
+                      value: 'Strong',
+                    ),
+                    const SizedBox(width: 10),
+                    _headerStat(
+                      icon: Icons.vpn_key_rounded,
+                      label: 'Min Length',
+                      value: '8+',
+                    ),
+                    const SizedBox(width: 10),
+                    _headerStat(
+                      icon: Icons.verified_user_rounded,
+                      label: 'Status',
+                      value: 'Secure',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _headerStat({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withOpacity(0.18)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: Colors.white, size: 16),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: -0.3,
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white.withOpacity(0.75),
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -372,7 +531,7 @@ class _PasswordField extends StatelessWidget {
         hintText: hint,
         hintStyle: const TextStyle(
           fontSize: 13.5,
-          color: _CPDesign.textSecondary,
+          color: _CPDesign.textMuted,
           fontWeight: FontWeight.w400,
         ),
         labelStyle: const TextStyle(
@@ -395,11 +554,11 @@ class _PasswordField extends StatelessWidget {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.red.shade300, width: 1.2),
+          borderSide: BorderSide(color: _CPDesign.danger.withOpacity(0.6), width: 1.2),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.red.shade400, width: 1.6),
+          borderSide: const BorderSide(color: _CPDesign.danger, width: 1.6),
         ),
       ),
     );

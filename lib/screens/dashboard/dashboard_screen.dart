@@ -654,7 +654,11 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> _loadData() async {
     setState(() => _loadingAddress = true);
-    final user = await AuthService().getCurrentUser();
+    final authService = AuthService();
+    User? user = await authService.getCurrentUser();
+    try {
+      user = await authService.fetchMe(forceRefresh: true);
+    } catch (_) {}
     final avatar = await AvatarService.getAvatar();
     if (mounted) {
       setState(() {
@@ -850,6 +854,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       return;
     }
 
+    final latestUser = await AuthService().getCurrentUser();
+    if (latestUser != null && mounted) {
+      _currentUser = latestUser;
+    }
     final hasHrBypass = _currentUser?.hasActiveFaceBypass == true;
     List<double>? embedding;
     bool useFallback = false;
@@ -1000,6 +1008,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       return;
     }
 
+    final latestUser = await AuthService().getCurrentUser();
+    if (latestUser != null && mounted) {
+      _currentUser = latestUser;
+    }
     final hasHrBypass = _currentUser?.hasActiveFaceBypass == true;
     List<double>? embedding;
     bool useFallback = false;

@@ -41,6 +41,8 @@ class EmployeeService {
             // Add other fields you might need for chat
             'fcmToken': emp['fcmToken'] ?? '',
             'socketIds': emp['socketIds'] ?? [],
+            'faceBypassUntil': emp['faceBypassUntil'],
+            'faceBypassReason': emp['faceBypassReason'],
           };
         }).toList();
       }

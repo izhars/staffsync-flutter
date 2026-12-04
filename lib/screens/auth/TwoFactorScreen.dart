@@ -2,10 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-
 import '../../providers/auth_provider.dart';
 import '../../services/firebase_service.dart';
 import '../splash_screen.dart';
+
 class TwoFactorScreen extends StatefulWidget {
   final String ticket;
   final String maskedEmail;
