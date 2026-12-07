@@ -16,8 +16,9 @@ class ChatService {
   bool _isConnected = false;
   List<Message> _messages = [];
   List<Conversation> _conversations = [];
-  Map<String, bool> _typingUsers = {};
-  Map<String, bool> _onlineStatus = {};
+  final Map<String, bool> _typingUsers = {};
+  final Map<String, bool> _onlineStatus = {};
+  final Map<String, Timer> _pendingAckTimers = {};
   User? _currentUser;
 
   final String _baseUrl = AppConstants.apiBaseUrl;
@@ -509,6 +510,14 @@ class ChatService {
 
   Future<void> initSocket() async {
     try {
+      if (socket != null) {
+        if (_isConnected && socket!.connected) {
+          return;
+        }
+        socket!.dispose();
+        socket = null;
+      }
+
       final token = await AuthService().getToken();
       if (token == null) {
         _errorController.add('No auth token found. Please login again.');
@@ -870,6 +879,51 @@ class ChatService {
     ));
 
     socket!.emit('send-message', messageData);
+
+    _pendingAckTimers[tempMessageId]?.cancel();
+    _pendingAckTimers[tempMessageId] = Timer(const Duration(seconds: 8), () {
+      _pendingAckTimers.remove(tempMessageId);
+      final idx = _messages.indexWhere((m) => m.id == tempMessageId);
+      if (idx != -1 && _messages[idx].status == 'sending') {
+        _messages[idx].status = 'error';
+        _messagesController.add(List.unmodifiable(_messages));
+      }
+    });
+  }
+
+  /// Retries a failed optimistic message using its original clientId for server deduplication.
+  Future<void> retryMessage(Message failedMsg) async {
+    if (!_isConnected || socket == null) {
+      throw Exception('Not connected to chat server');
+    }
+    final clientId = failedMsg.metadata?['clientId']?.toString() ??
+        DateTime.now().millisecondsSinceEpoch.toString();
+    final idx = _messages.indexWhere((m) => m.id == failedMsg.id);
+    if (idx != -1) {
+      _messages[idx].status = 'sending';
+      _messagesController.add(List.unmodifiable(_messages));
+    }
+
+    socket!.emit('send-message', {
+      'toUserId': failedMsg.toUserId,
+      'text': failedMsg.text,
+      'clientId': clientId,
+      'timestamp': DateTime.now().toIso8601String(),
+      'metadata': {
+        'clientId': clientId,
+        'tempId': failedMsg.id,
+      },
+    });
+
+    _pendingAckTimers[failedMsg.id]?.cancel();
+    _pendingAckTimers[failedMsg.id] = Timer(const Duration(seconds: 8), () {
+      _pendingAckTimers.remove(failedMsg.id);
+      final i = _messages.indexWhere((m) => m.id == failedMsg.id);
+      if (i != -1 && _messages[i].status == 'sending') {
+        _messages[i].status = 'error';
+        _messagesController.add(List.unmodifiable(_messages));
+      }
+    });
   }
 
   Future<void> sendImage({
@@ -1456,6 +1510,8 @@ class ChatService {
       });
 
       if (index != -1) {
+        _pendingAckTimers.remove(tempId)?.cancel();
+        _pendingAckTimers.remove(_messages[index].id)?.cancel();
         print('🔄 Updating local message $tempId with server data');
 
         // Store the local metadata
@@ -1651,6 +1707,10 @@ class ChatService {
 
   // Dispose all resources
   void dispose() {
+    for (final t in _pendingAckTimers.values) {
+      t.cancel();
+    }
+    _pendingAckTimers.clear();
     disconnect();
     _messagesController.close();
     _conversationsController.close();

@@ -49,6 +49,8 @@ class _ChatScreenState extends State<ChatScreen>
   int _currentPage = 1;
   bool _hasMoreMessages = false;
   bool _isLoadingOlder = false;
+  bool _hasLoadedInitialMessages = false;
+  final Set<String> _markedUnreadMessageIds = {};
 
   // Modern color palette
   static const Color _primaryColor = Color(0xFF6366F1);
@@ -112,7 +114,7 @@ class _ChatScreenState extends State<ChatScreen>
         widget.chatService.connectionStream.listen((connected) {
           if (mounted) {
             setState(() {});
-            if (connected) {
+            if (connected && _hasLoadedInitialMessages) {
               _loadMessages();
               widget.chatService.getOnlineStatus([widget.otherUser.id]);
             }
@@ -161,6 +163,7 @@ class _ChatScreenState extends State<ChatScreen>
     );
 
     await _loadMessages();
+    _hasLoadedInitialMessages = true;
     widget.chatService.getOnlineStatus([widget.otherUser.id]);
     widget.chatService.updatePresence('online');
 
@@ -288,14 +291,17 @@ class _ChatScreenState extends State<ChatScreen>
   }
 
   void _markMessagesAsRead() {
+    bool hasNewUnread = false;
     for (final message in _messages) {
       if (message.senderId == widget.otherUser.id &&
           message.status != 'read' &&
-          message.readAt == null) {
-        widget.chatService.markAsRead(message.id);
+          message.readAt == null &&
+          !_markedUnreadMessageIds.contains(message.id)) {
+        _markedUnreadMessageIds.add(message.id);
+        hasNewUnread = true;
       }
     }
-    if (widget.conversationId != null) {
+    if (hasNewUnread && widget.conversationId != null) {
       widget.chatService.markConversationRead(widget.conversationId!);
     }
   }
