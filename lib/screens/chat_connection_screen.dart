@@ -423,6 +423,45 @@ class _ChatScreenState extends State<ChatScreen>
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildMessageBubble(Message message, int index) {
+    if (message.messageType == 'system' ||
+        message.metadata?['isAvailabilityAlert'] == true) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 18,
+                  color: Color(0xFFD97706),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    message.text,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF92400E),
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final isMe = message.senderId == widget.chatService.currentUser?.id;
     final isImage = message.messageType == 'image';
     final showDateSeparator =

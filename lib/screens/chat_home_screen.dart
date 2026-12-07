@@ -114,6 +114,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
   StreamSubscription<List<Conversation>>? _conversationsSubscription;
   String? _currentUserId;
   Map<String, Conversation> _conversationByUserId = {};
+  Map<String, Map<String, dynamic>> _hrAvailabilityById = {};
 
   @override
   void initState() {
@@ -251,6 +252,17 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
         _applyFilters();
         isLoading = false;
       });
+
+      // Load HR availability in background for unavailable-HR chat alerts/dialogs
+      _employeeService.getAllHRs().then((hrs) {
+        if (!mounted) return;
+        final map = <String, Map<String, dynamic>>{};
+        for (final hr in hrs) {
+          final id = (hr['_id'] ?? '').toString();
+          if (id.isNotEmpty) map[id] = hr;
+        }
+        setState(() => _hrAvailabilityById = map);
+      }).catchError((_) {});
     } catch (e) {
       debugPrint('❌ Error loading employees: $e');
       if (mounted) {
@@ -589,6 +601,75 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
   // ===================== DIRECT CHAT ACTION =====================
 
   Future<void> _startChatWithEmployee(Employee emp) async {
+    final hrInfo = _hrAvailabilityById[emp.id];
+    final existingConv = _conversationByUserId[emp.id];
+    final hasPriorConversation =
+        existingConv != null && existingConv.messageCount > 0;
+
+    if (hrInfo != null &&
+        hrInfo['isAvailable'] == false &&
+        !hasPriorConversation) {
+      final statusNote = (hrInfo['availabilityStatus'] ?? '').toString().trim();
+      final nextRaw = hrInfo['nextAvailableAt']?.toString();
+      String nextNote = '';
+      if (nextRaw != null && nextRaw.isNotEmpty) {
+        final dt = DateTime.tryParse(nextRaw)?.toLocal();
+        if (dt != null) {
+          final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+          final min = dt.minute.toString().padLeft(2, '0');
+          final amPm = dt.hour >= 12 ? 'PM' : 'AM';
+          nextNote =
+              '\nNext available: ${dt.day}/${dt.month}/${dt.year} $hour:$min $amPm';
+        }
+      }
+
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ChatDesign.radiusLg),
+          ),
+          title: Row(
+            children: [
+              const Icon(
+                Icons.info_outline_rounded,
+                color: ChatDesign.warning,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'HR Not Available',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            '${emp.fullName} is currently unavailable'
+            '${statusNote.isNotEmpty ? ' ($statusNote)' : ''}.$nextNote\n\n'
+            'Would you still like to open this chat?',
+            style: const TextStyle(fontSize: 13.5, height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: ChatDesign.primary,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Open Chat Anyway'),
+            ),
+          ],
+        ),
+      );
+
+      if (proceed != true || !mounted) return;
+    }
+
     showDialog(
       context: context,
       barrierDismissible: false,

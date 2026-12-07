@@ -137,6 +137,8 @@ class AssistantEngine {
   String? _draftLeaveType;
   DateTime? _draftLeaveStart;
   DateTime? _draftLeaveEnd;
+  double _draftCasualBalance = 0;
+  double _draftComboBalance = 0;
   DateTime? _draftComboDate;
   String? _draftTicketCategory;
   String? _draftTicketSubject;
@@ -177,6 +179,8 @@ class AssistantEngine {
     _draftLeaveType = null;
     _draftLeaveStart = null;
     _draftLeaveEnd = null;
+    _draftCasualBalance = 0;
+    _draftComboBalance = 0;
     _draftComboDate = null;
     _draftTicketCategory = null;
     _draftTicketSubject = null;
@@ -196,6 +200,10 @@ class AssistantEngine {
           chips: defaultStarterChips,
         );
       }
+    }
+
+    if (_activeFlow != _FlowType.none && _isExplicitFlowSwitch(lower)) {
+      _resetFlow();
     }
 
     if (_activeFlow == _FlowType.applyLeave) {
@@ -247,8 +255,10 @@ class AssistantEngine {
       'take leave',
       'need leave',
       'book leave',
+      'apply casual leave',
+      'apply combo leave',
     ])) {
-      return _startLeaveFlow(lower);
+      return await _startLeaveFlow(lower);
     }
 
     // Guided Raise Support Ticket
@@ -259,6 +269,9 @@ class AssistantEngine {
       'raise a ticket',
       'open ticket',
       'report issue',
+      'raise support',
+      'create support',
+      'helpdesk',
     ])) {
       return _startTicketFlow();
     }
@@ -977,18 +990,110 @@ class AssistantEngine {
     }
   }
 
-  AssistantMessage _startLeaveFlow(String lower) {
+  double _extractLeaveDays(Map<String, dynamic> bal, String key) {
+    final val = bal[key];
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val) ?? 0;
+    if (val is Map) {
+      final rem = val['remaining'] ?? val['available'] ?? val['balance'];
+      if (rem is num) return rem.toDouble();
+      if (rem is String) return double.tryParse(rem) ?? 0;
+    }
+    return 0;
+  }
+
+  String _formatBalanceNum(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+
+  Future<AssistantMessage> _startLeaveFlow(String lower) async {
     _resetFlow();
+
+    Map<String, dynamic> bal = {};
+    try {
+      bal = await _leavesService.getLeaveBalance();
+    } catch (e) {
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text: 'Could not verify your leave balance before applying: $e',
+        navTarget: AssistantNavTarget.leave,
+        navLabel: 'Open Leave Screen',
+      );
+    }
+
+    _draftCasualBalance = _extractLeaveDays(bal, 'casual');
+    _draftComboBalance = _extractLeaveDays(bal, 'combo');
+
+    if (_draftCasualBalance <= 0 && _draftComboBalance < 1) {
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text:
+            'You currently have no remaining Casual or Combo leave balance to apply.',
+        cardTitle: 'Remaining Leave Balance',
+        metrics: [
+          AssistantMetric(
+            label: 'Casual',
+            value: '${_formatBalanceNum(_draftCasualBalance)} left',
+          ),
+          AssistantMetric(
+            label: 'Combo',
+            value: '${_formatBalanceNum(_draftComboBalance)} left',
+          ),
+        ],
+        navTarget: AssistantNavTarget.leave,
+        navLabel: 'Open Leave Screen',
+        chips: const [
+          AssistantChip(label: 'Apply Comp-Off', query: 'apply comp off'),
+          AssistantChip(label: 'My Leaves', query: 'my leaves'),
+        ],
+      );
+    }
+
     _activeFlow = _FlowType.applyLeave;
 
     if (lower.contains('casual')) {
       _draftLeaveType = 'casual';
-    } else if (lower.contains('sick')) {
-      _draftLeaveType = 'sick';
-    } else if (lower.contains('earned') || lower.contains('annual')) {
-      _draftLeaveType = 'earned';
-    } else if (lower.contains('unpaid')) {
-      _draftLeaveType = 'unpaid';
+    } else if (lower.contains('combo') || lower.contains('comp')) {
+      _draftLeaveType = 'combo';
+    }
+
+    if (_draftLeaveType == 'casual' && _draftCasualBalance <= 0) {
+      _draftLeaveType = null;
+      _leaveStep = _LeaveStep.type;
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text:
+            'You have 0 Casual leave remaining. '
+            'You have ${_formatBalanceNum(_draftComboBalance)} Combo leave(s) available — would you like to apply Combo leave instead?',
+        chips: [
+          AssistantChip(
+            label: 'Combo (${_formatBalanceNum(_draftComboBalance)} left)',
+            query: 'combo',
+          ),
+          const AssistantChip(label: 'Cancel', query: 'cancel'),
+        ],
+      );
+    }
+
+    if (_draftLeaveType == 'combo' && _draftComboBalance < 1) {
+      _draftLeaveType = null;
+      _leaveStep = _LeaveStep.type;
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text:
+            'You have 0 Combo credits available. '
+            'You have ${_formatBalanceNum(_draftCasualBalance)} Casual leave(s) remaining — would you like to apply Casual leave instead?',
+        chips: [
+          AssistantChip(
+            label: 'Casual (${_formatBalanceNum(_draftCasualBalance)} left)',
+            query: 'casual',
+          ),
+          const AssistantChip(label: 'Cancel', query: 'cancel'),
+        ],
+      );
     }
 
     final parsed = AssistantDateParser.parse(lower, preferPast: false);
@@ -1001,25 +1106,45 @@ class AssistantEngine {
       return AssistantMessage(
         id: _nextId(),
         isUser: false,
-        text: 'Sure, let\'s apply for leave. Which leave type would you like?',
-        chips: const [
-          AssistantChip(label: 'Casual', query: 'casual'),
-          AssistantChip(label: 'Sick', query: 'sick'),
-          AssistantChip(label: 'Earned', query: 'earned'),
-          AssistantChip(label: 'Unpaid', query: 'unpaid'),
-          AssistantChip(label: 'Cancel', query: 'cancel'),
+        text: 'Sure! Here is your remaining balance. Which leave type would you like to apply?',
+        cardTitle: 'Available Leave Balance',
+        metrics: [
+          AssistantMetric(
+            label: 'Casual',
+            value: '${_formatBalanceNum(_draftCasualBalance)} day(s)',
+          ),
+          AssistantMetric(
+            label: 'Combo',
+            value: '${_formatBalanceNum(_draftComboBalance)} day(s)',
+          ),
+        ],
+        chips: [
+          if (_draftCasualBalance > 0)
+            AssistantChip(
+              label: 'Casual (${_formatBalanceNum(_draftCasualBalance)} left)',
+              query: 'casual',
+            ),
+          if (_draftComboBalance >= 1)
+            AssistantChip(
+              label: 'Combo (${_formatBalanceNum(_draftComboBalance)} left)',
+              query: 'combo',
+            ),
+          const AssistantChip(label: 'Cancel', query: 'cancel'),
         ],
       );
     }
 
     if (_draftLeaveStart == null) {
       _leaveStep = _LeaveStep.startDate;
+      final avail = _draftLeaveType == 'combo'
+          ? _draftComboBalance
+          : _draftCasualBalance;
       return AssistantMessage(
         id: _nextId(),
         isUser: false,
         text:
-            'Got it (${_titleCase(_draftLeaveType!)} leave). What is the start date? '
-            '(e.g. "tomorrow", "10 dec", or "2026-12-10")',
+            'Got it (${_titleCase(_draftLeaveType!)} leave • ${_formatBalanceNum(avail)} day(s) remaining). '
+            'What is the start date? (e.g. "tomorrow", "10 dec", or "2026-12-10")',
         chips: const [
           AssistantChip(label: 'Today', query: 'today'),
           AssistantChip(label: 'Tomorrow', query: 'tomorrow'),
@@ -1048,34 +1173,72 @@ class AssistantEngine {
     switch (_leaveStep) {
       case _LeaveStep.type:
         if (lower.contains('casual')) {
+          if (_draftCasualBalance <= 0) {
+            return AssistantMessage(
+              id: _nextId(),
+              isUser: false,
+              text:
+                  'You have 0 Casual leave remaining. Please choose Combo leave or type "cancel".',
+              chips: [
+                if (_draftComboBalance >= 1)
+                  AssistantChip(
+                    label: 'Combo (${_formatBalanceNum(_draftComboBalance)} left)',
+                    query: 'combo',
+                  ),
+                const AssistantChip(label: 'Cancel', query: 'cancel'),
+              ],
+            );
+          }
           _draftLeaveType = 'casual';
-        } else if (lower.contains('sick')) {
-          _draftLeaveType = 'sick';
-        } else if (lower.contains('earned') || lower.contains('annual')) {
-          _draftLeaveType = 'earned';
-        } else if (lower.contains('unpaid')) {
-          _draftLeaveType = 'unpaid';
+        } else if (lower.contains('combo') || lower.contains('comp')) {
+          if (_draftComboBalance < 1) {
+            return AssistantMessage(
+              id: _nextId(),
+              isUser: false,
+              text:
+                  'You have 0 Combo credits remaining. Please choose Casual leave or type "cancel".',
+              chips: [
+                if (_draftCasualBalance > 0)
+                  AssistantChip(
+                    label: 'Casual (${_formatBalanceNum(_draftCasualBalance)} left)',
+                    query: 'casual',
+                  ),
+                const AssistantChip(label: 'Cancel', query: 'cancel'),
+              ],
+            );
+          }
+          _draftLeaveType = 'combo';
         } else {
           return AssistantMessage(
             id: _nextId(),
             isUser: false,
-            text: 'Please choose one of the leave types below (or type "cancel"):',
-            chips: const [
-              AssistantChip(label: 'Casual', query: 'casual'),
-              AssistantChip(label: 'Sick', query: 'sick'),
-              AssistantChip(label: 'Earned', query: 'earned'),
-              AssistantChip(label: 'Unpaid', query: 'unpaid'),
-              AssistantChip(label: 'Cancel', query: 'cancel'),
+            text:
+                'Only Casual and Combo leave are supported. Please select one below (or type "cancel"):',
+            chips: [
+              if (_draftCasualBalance > 0)
+                AssistantChip(
+                  label: 'Casual (${_formatBalanceNum(_draftCasualBalance)} left)',
+                  query: 'casual',
+                ),
+              if (_draftComboBalance >= 1)
+                AssistantChip(
+                  label: 'Combo (${_formatBalanceNum(_draftComboBalance)} left)',
+                  query: 'combo',
+                ),
+              const AssistantChip(label: 'Cancel', query: 'cancel'),
             ],
           );
         }
         _leaveStep = _LeaveStep.startDate;
+        final avail = _draftLeaveType == 'combo'
+            ? _draftComboBalance
+            : _draftCasualBalance;
         return AssistantMessage(
           id: _nextId(),
           isUser: false,
           text:
-              'Selected ${_titleCase(_draftLeaveType!)} leave. What is the start date? '
-              '(e.g. "today", "tomorrow", or "15 dec")',
+              'Selected ${_titleCase(_draftLeaveType!)} leave (${_formatBalanceNum(avail)} day(s) remaining). '
+              'What is the start date? (e.g. "today", "tomorrow", or "15 dec")',
           chips: const [
             AssistantChip(label: 'Today', query: 'today'),
             AssistantChip(label: 'Tomorrow', query: 'tomorrow'),
@@ -1132,11 +1295,30 @@ class AssistantEngine {
         if (_draftLeaveEnd!.isBefore(_draftLeaveStart!)) {
           _draftLeaveEnd = _draftLeaveStart;
         }
+        final requestedDays =
+            _draftLeaveEnd!.difference(_draftLeaveStart!).inDays + 1;
+        final available = _draftLeaveType == 'combo'
+            ? _draftComboBalance
+            : _draftCasualBalance;
+        if (requestedDays > available) {
+          return AssistantMessage(
+            id: _nextId(),
+            isUser: false,
+            text:
+                'You requested $requestedDays day(s), but you only have '
+                '${_formatBalanceNum(available)} ${_titleCase(_draftLeaveType!)} leave(s) remaining. '
+                'Please enter an earlier end date (or tap "Same day" / "Cancel").',
+            chips: const [
+              AssistantChip(label: 'Same day', query: 'same day'),
+              AssistantChip(label: 'Cancel', query: 'cancel'),
+            ],
+          );
+        }
         _leaveStep = _LeaveStep.reason;
         return AssistantMessage(
           id: _nextId(),
           isUser: false,
-          text: 'Please enter the reason for your leave:',
+          text: 'Please enter the reason for your leave ($requestedDays day(s)):',
           chips: const [
             AssistantChip(label: 'Personal work', query: 'Personal work'),
             AssistantChip(label: 'Not feeling well', query: 'Not feeling well'),
@@ -1841,19 +2023,31 @@ class AssistantEngine {
       isUser: false,
       text: 'Let\'s raise a support ticket. Select a category:',
       chips: const [
-        AssistantChip(label: 'IT', query: 'IT'),
-        AssistantChip(label: 'HR', query: 'HR'),
+        AssistantChip(label: 'Attendance', query: 'Attendance'),
         AssistantChip(label: 'Payroll', query: 'Payroll'),
-        AssistantChip(label: 'General', query: 'General'),
+        AssistantChip(label: 'Leave', query: 'Leave'),
+        AssistantChip(label: 'Technical', query: 'Technical'),
+        AssistantChip(label: 'HR', query: 'HR'),
+        AssistantChip(label: 'Other', query: 'Other'),
         AssistantChip(label: 'Cancel', query: 'cancel'),
       ],
     );
   }
 
+  String _normalizeTicketCategory(String raw) {
+    final lower = raw.trim().toLowerCase();
+    if (lower.contains('attendance')) return 'Attendance';
+    if (lower.contains('payroll') || lower.contains('salary')) return 'Payroll';
+    if (lower.contains('leave')) return 'Leave';
+    if (lower.contains('tech') || lower == 'it') return 'Technical';
+    if (lower == 'hr') return 'HR';
+    return 'Other';
+  }
+
   AssistantMessage _handleTicketFlowInput(String input) {
     switch (_ticketStep) {
       case _TicketStep.category:
-        _draftTicketCategory = input.trim();
+        _draftTicketCategory = _normalizeTicketCategory(input);
         _ticketStep = _TicketStep.subject;
         return AssistantMessage(
           id: _nextId(),
@@ -1874,10 +2068,12 @@ class AssistantEngine {
 
       case _TicketStep.description:
         final description = input.trim();
-        final category = _draftTicketCategory ?? 'General';
+        final category = _draftTicketCategory ?? 'Other';
         final subject = _draftTicketSubject ?? 'Support Request';
+        const priority = 'Medium';
         final details = [
           AssistantMetric(label: 'Category', value: category),
+          AssistantMetric(label: 'Priority', value: priority),
           AssistantMetric(label: 'Subject', value: subject),
           AssistantMetric(label: 'Description', value: description),
         ];
@@ -1894,7 +2090,7 @@ class AssistantEngine {
             payload: {
               'category': category,
               'subject': subject,
-              'priority': 'medium',
+              'priority': priority,
               'description': description,
             },
           ),
@@ -1903,6 +2099,32 @@ class AssistantEngine {
   }
 
   // ===================== HELPERS =====================
+
+  bool _isExplicitFlowSwitch(String lower) {
+    return _matchesAny(lower, [
+      'my day summary',
+      "today's attendance",
+      'my leave balance',
+      'apply leave',
+      'apply for leave',
+      'apply comp off',
+      'apply comp-off',
+      'apply combo off',
+      'my shift',
+      'upcoming holidays',
+      'latest payslip',
+      'my tasks',
+      'my expenses',
+      'today celebrations',
+      'my assets',
+      'raise support',
+      'raise ticket',
+      'support ticket',
+      'create ticket',
+      'my profile',
+      'my tickets',
+    ]);
+  }
 
   bool _matchesAny(String text, List<String> keywords) {
     for (final k in keywords) {
