@@ -411,10 +411,13 @@ class _ReportScreenState extends State<ReportScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF0B0F19) : ReportDesign.bg;
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: ReportDesign.bg,
+        backgroundColor: bg,
         body: Column(
           children: [
             _buildHeader(),
@@ -459,24 +462,17 @@ class _ReportScreenState extends State<ReportScreen>
   // ===================== HEADER =====================
 
   Widget _buildHeader() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final border = isDark ? const Color(0xFF1E293B) : const Color(0xFFE5E7EB);
+    final pillBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
+    final textSecondary = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+
     return Container(
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [ReportDesign.primary, ReportDesign.primaryDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: const BorderRadius.vertical(
-          bottom: Radius.circular(ReportDesign.radiusXl),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: ReportDesign.primary.withOpacity(0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-            spreadRadius: -6,
-          ),
-        ],
+        color: surface,
+        border: Border(bottom: BorderSide(color: border, width: 1)),
       ),
       child: SafeArea(
         bottom: false,
@@ -485,78 +481,70 @@ class _ReportScreenState extends State<ReportScreen>
             ReportDesign.md,
             ReportDesign.sm,
             ReportDesign.md,
-            ReportDesign.md,
+            12,
           ),
           child: Column(
             children: [
               Row(
                 children: [
-                  // Back button
                   Material(
-                    color: Colors.white.withOpacity(0.15),
-                    borderRadius:
-                    BorderRadius.circular(ReportDesign.radiusSm),
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(10),
                     child: InkWell(
-                      borderRadius:
-                      BorderRadius.circular(ReportDesign.radiusSm),
+                      borderRadius: BorderRadius.circular(10),
                       onTap: () => Navigator.pop(context),
                       child: Container(
-                        width: 40,
-                        height: 40,
+                        width: 38,
+                        height: 38,
                         alignment: Alignment.center,
-                        child: const Icon(
+                        child: Icon(
                           Icons.arrow_back_rounded,
-                          color: Colors.white,
-                          size: 20,
+                          color: textPrimary,
+                          size: 19,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: ReportDesign.sm + 4),
-
-                  const Expanded(
+                  const SizedBox(width: 12),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           'Attendance Reports',
                           style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                            letterSpacing: -0.4,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                            letterSpacing: -0.3,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 1),
                         Text(
-                          'Track your work history',
+                          'Track daily, weekly & monthly logs',
                           style: TextStyle(
                             fontSize: 11.5,
-                            color: Colors.white70,
+                            color: textSecondary,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
                   ),
-
-                  // Refresh button
                   Material(
-                    color: Colors.white.withOpacity(0.15),
-                    borderRadius:
-                    BorderRadius.circular(ReportDesign.radiusSm),
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(10),
                     child: InkWell(
-                      borderRadius:
-                      BorderRadius.circular(ReportDesign.radiusSm),
+                      borderRadius: BorderRadius.circular(10),
                       onTap: () => _loadAttendance(),
                       child: Container(
-                        width: 40,
-                        height: 40,
+                        width: 38,
+                        height: 38,
                         alignment: Alignment.center,
-                        child: const Icon(
+                        child: Icon(
                           Icons.refresh_rounded,
-                          color: Colors.white,
-                          size: 20,
+                          color: textPrimary,
+                          size: 19,
                         ),
                       ),
                     ),
@@ -564,58 +552,56 @@ class _ReportScreenState extends State<ReportScreen>
                 ],
               ),
 
-              const SizedBox(height: ReportDesign.md),
+              const SizedBox(height: 12),
 
               // Segmented tab bar
               Container(
-                height: 48,
-                padding: const EdgeInsets.all(4),
+                height: 42,
+                padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
-                  borderRadius:
-                  BorderRadius.circular(ReportDesign.radiusMd),
+                  color: pillBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: border),
                 ),
                 child: TabBar(
                   controller: _tabController,
                   dividerColor: Colors.transparent,
                   indicator: BoxDecoration(
-                    color: ReportDesign.surface,
-                    borderRadius:
-                    BorderRadius.circular(ReportDesign.radiusSm),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.08),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    color: isDark ? const Color(0xFF0F172A) : Colors.white,
+                    borderRadius: BorderRadius.circular(9),
+                    boxShadow: isDark
+                        ? null
+                        : [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.06),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                   ),
                   indicatorSize: TabBarIndicatorSize.tab,
                   indicatorPadding: EdgeInsets.zero,
-                  labelColor: ReportDesign.primary,
-                  unselectedLabelColor: Colors.white.withOpacity(0.85),
+                  labelColor: isDark ? Colors.white : ReportDesign.primary,
+                  unselectedLabelColor: textSecondary,
                   labelPadding: EdgeInsets.zero,
                   splashFactory: NoSplash.splashFactory,
-                  overlayColor:
-                  MaterialStateProperty.all(Colors.transparent),
+                  overlayColor: WidgetStateProperty.all(Colors.transparent),
                   labelStyle: const TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
-                    letterSpacing: -0.1,
                   ),
                   unselectedLabelStyle: const TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
-                    letterSpacing: -0.1,
                   ),
                   tabs: _tabs.map((tab) {
                     return Tab(
-                      height: 40,
+                      height: 36,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(tab['icon'] as IconData, size: 15),
-                          const SizedBox(width: 5),
+                          Icon(tab['icon'] as IconData, size: 14),
+                          const SizedBox(width: 4),
                           Flexible(
                             child: Text(
                               tab['label'] as String,
@@ -871,8 +857,6 @@ class _ReportScreenState extends State<ReportScreen>
         ),
         child: Column(
           children: [
-            _buildLegendCard(),
-            const SizedBox(height: ReportDesign.md),
             _buildCalendarCard(),
             if (_selectedDay != null) ...[
               const SizedBox(height: ReportDesign.md),
@@ -880,6 +864,8 @@ class _ReportScreenState extends State<ReportScreen>
             ],
             const SizedBox(height: ReportDesign.md),
             _buildStatsOverview(),
+            const SizedBox(height: ReportDesign.md),
+            _buildLegendCard(),
           ],
         ),
       ),
@@ -889,53 +875,36 @@ class _ReportScreenState extends State<ReportScreen>
   // ===================== LEGEND =====================
 
   Widget _buildLegendCard() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF111827) : ReportDesign.surface;
+    final border = isDark ? const Color(0xFF1F2937) : ReportDesign.border;
+
     return Container(
-      padding: const EdgeInsets.all(ReportDesign.md),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ReportDesign.surface,
-        borderRadius: BorderRadius.circular(ReportDesign.radiusLg),
-        border: Border.all(color: ReportDesign.border, width: 1),
-        boxShadow: ReportDesign.softShadow,
+        color: surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border, width: 1),
+        boxShadow: isDark ? null : ReportDesign.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: ReportDesign.primarySoft,
-                  borderRadius:
-                  BorderRadius.circular(ReportDesign.radiusSm - 2),
-                  border: Border.all(
-                    color: ReportDesign.primaryLight,
-                    width: 1,
-                  ),
-                ),
-                child: const Icon(
-                  Icons.info_outline_rounded,
-                  color: ReportDesign.primary,
-                  size: 16,
-                ),
-              ),
-              const SizedBox(width: ReportDesign.sm + 2),
-              const Text(
-                'Status Legend',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: ReportDesign.textPrimary,
-                  letterSpacing: -0.2,
-                ),
-              ),
-            ],
+          Text(
+            'STATUS LEGEND',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.7,
+              color: isDark
+                  ? const Color(0xFF94A3B8)
+                  : ReportDesign.textSecondary,
+            ),
           ),
-          const SizedBox(height: ReportDesign.md),
+          const SizedBox(height: 10),
           Wrap(
-            spacing: ReportDesign.sm,
-            runSpacing: ReportDesign.sm,
+            spacing: 14,
+            runSpacing: 8,
             children: [
               _legendItem('Present', ReportDesign.present,
                   ReportDesign.presentSoft, ReportDesign.presentBorder),
@@ -963,56 +932,49 @@ class _ReportScreenState extends State<ReportScreen>
   }
 
   Widget _legendItem(
-      String label,
-      Color color,
-      Color bg,
-      Color border,
-      ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: ReportDesign.sm + 2,
-        vertical: ReportDesign.xs + 2,
-      ),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: border, width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
+    String label,
+    Color color,
+    Color bg,
+    Color border,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: color,
+            shape: BoxShape.circle,
           ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              color: color,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.1,
-            ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            color: isDark ? const Color(0xFFCBD5E1) : ReportDesign.textPrimary,
+            fontWeight: FontWeight.w600,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   // ===================== CALENDAR =====================
 
   Widget _buildCalendarCard() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF111827) : ReportDesign.surface;
+    final border = isDark ? const Color(0xFF1F2937) : ReportDesign.border;
+
     return Container(
       decoration: BoxDecoration(
-        color: ReportDesign.surface,
-        borderRadius: BorderRadius.circular(ReportDesign.radiusLg),
-        border: Border.all(color: ReportDesign.border, width: 1),
-        boxShadow: ReportDesign.softShadow,
+        color: surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border, width: 1),
+        boxShadow: isDark ? null : ReportDesign.softShadow,
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(ReportDesign.radiusLg),
@@ -1394,13 +1356,18 @@ class _ReportScreenState extends State<ReportScreen>
       isShortAttendance: isShortAttendance,
     );
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final cardBorder = isDark ? const Color(0xFF1F2937) : ReportDesign.border;
+
     return Container(
       margin: const EdgeInsets.symmetric(vertical: ReportDesign.xs + 2),
-      padding: const EdgeInsets.all(ReportDesign.md - 2),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: statusSoft,
-        borderRadius: BorderRadius.circular(ReportDesign.radiusMd),
-        border: Border.all(color: statusBorder, width: 1),
+        color: cardBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cardBorder, width: 1),
+        boxShadow: isDark ? null : ReportDesign.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1867,72 +1834,64 @@ class _ReportScreenState extends State<ReportScreen>
   // ===================== STATS OVERVIEW =====================
 
   Widget _buildStatsOverview() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? const Color(0xFF111827) : ReportDesign.surface;
+    final border = isDark ? const Color(0xFF1F2937) : ReportDesign.border;
     final stats = _attendanceData!['stats'] as Map<String, dynamic>? ?? {};
 
     return Container(
       decoration: BoxDecoration(
-        color: ReportDesign.surface,
-        borderRadius: BorderRadius.circular(ReportDesign.radiusLg),
-        border: Border.all(color: ReportDesign.border, width: 1),
-        boxShadow: ReportDesign.softShadow,
+        color: surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: border, width: 1),
+        boxShadow: isDark ? null : ReportDesign.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.all(ReportDesign.md),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Row(
               children: [
                 Container(
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: ReportDesign.primarySoft,
-                    borderRadius:
-                    BorderRadius.circular(ReportDesign.radiusSm - 2),
-                    border: Border.all(
-                      color: ReportDesign.primaryLight,
-                      width: 1,
-                    ),
+                    color: ReportDesign.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(9),
                   ),
                   child: const Icon(
                     Icons.bar_chart_rounded,
                     color: ReportDesign.primary,
-                    size: 16,
+                    size: 17,
                   ),
                 ),
-                const SizedBox(width: ReportDesign.sm + 2),
-                const Text(
-                  'Statistics',
+                const SizedBox(width: 10),
+                Text(
+                  'Monthly Summary',
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: ReportDesign.textPrimary,
-                    letterSpacing: -0.2,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? Colors.white : ReportDesign.textPrimary,
                   ),
                 ),
               ],
             ),
           ),
-          Container(height: 1, color: ReportDesign.border),
+          Container(height: 1, color: border),
           Padding(
-            padding: const EdgeInsets.fromLTRB(
-              ReportDesign.md - 2,
-              22, // Top spacing reduced
-              ReportDesign.md - 2,
-              ReportDesign.md - 2,
-            ),
+            padding: const EdgeInsets.all(14),
             child: GridView.count(
               shrinkWrap: true,
               padding: EdgeInsets.zero,
               physics: const NeverScrollableScrollPhysics(),
               crossAxisCount: 2,
-              childAspectRatio: 1.6,
-              crossAxisSpacing: ReportDesign.sm + 2,
-              mainAxisSpacing: ReportDesign.sm + 2,
+              childAspectRatio: 1.75,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
               children: stats.entries
                   .map<Widget>((entry) =>
-                  _buildStatCard(context, entry.key, entry.value))
+                      _buildStatCard(context, entry.key, entry.value))
                   .toList(),
             ),
           ),
@@ -2019,8 +1978,12 @@ class _ReportScreenState extends State<ReportScreen>
           'border': ReportDesign.neutralBorder,
         };
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tileBg = isDark ? const Color(0xFF1E293B) : ReportDesign.surfaceMuted;
+    final tileBorder = isDark ? const Color(0xFF334155) : ReportDesign.border;
+    final color = config['color'] as Color;
     final String formattedValue =
-    value is double ? value.toStringAsFixed(1) : '$value';
+        value is double ? value.toStringAsFixed(1) : '$value';
 
     return GestureDetector(
       onTap: () {
@@ -2035,45 +1998,53 @@ class _ReportScreenState extends State<ReportScreen>
       },
       child: Container(
         decoration: BoxDecoration(
-          color: config['bg'] as Color,
-          borderRadius: BorderRadius.circular(ReportDesign.radiusSm + 2),
-          border: Border.all(
-            color: config['border'] as Color,
-            width: 1,
-          ),
+          color: tileBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: tileBorder, width: 1),
         ),
-        padding: const EdgeInsets.all(ReportDesign.sm + 2),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Icon(
-              config['icon'] as IconData,
-              color: config['color'] as Color,
-              size: 20,
-            ),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                formattedValue,
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: config['color'] as Color,
-                  letterSpacing: -0.4,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    config['icon'] as IconData,
+                    color: color,
+                    size: 16,
+                  ),
                 ),
-              ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    formattedValue,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? Colors.white : ReportDesign.textPrimary,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 2),
             Text(
               _formatKey(key),
-              style: const TextStyle(
-                fontSize: 10.5,
-                color: ReportDesign.textSecondary,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.1,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: isDark
+                    ? const Color(0xFF94A3B8)
+                    : ReportDesign.textSecondary,
+                fontWeight: FontWeight.w600,
               ),
-              textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),

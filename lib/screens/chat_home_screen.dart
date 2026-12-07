@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../models/chat_message.dart';
 import '../models/employee.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
@@ -110,6 +111,9 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
   final Map<String, DateTime> _recentInteractions = {};
   final Map<String, Timer> _interactionTimers = {};
   StreamSubscription<Map<String, dynamic>>? _notificationSubscription;
+  StreamSubscription<List<Conversation>>? _conversationsSubscription;
+  String? _currentUserId;
+  Map<String, Conversation> _conversationByUserId = {};
 
   @override
   void initState() {
@@ -131,12 +135,66 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
       await _notificationService.init();
       _notificationSubscription =
           _notificationService.notificationStream.listen(_handleNotification);
+      _conversationsSubscription =
+          _chatService.conversationsStream.listen(_onConversationsUpdated);
+      if (_chatService.conversations.isNotEmpty) {
+        _onConversationsUpdated(_chatService.conversations);
+      }
       await _loadEmployees();
+      await _chatService.fetchConversations();
+      await _chatService.initSocket();
+      _chatService.loadConversations();
       await _initializeCallSocket();
     } catch (e) {
       debugPrint('❌ Initialization error in ChatHomeScreen: $e');
       if (mounted) setState(() => isLoading = false);
     }
+  }
+
+  String? _extractParticipantId(dynamic entry) {
+    if (entry == null) return null;
+    if (entry is String) return entry.isEmpty ? null : entry;
+    if (entry is Map) {
+      final user = entry['user'];
+      if (user is Map) {
+        final uid = (user['_id'] ?? user['id'])?.toString();
+        if (uid != null && uid.isNotEmpty) return uid;
+      } else if (user is String && user.isNotEmpty) {
+        return user;
+      }
+      final direct = (entry['_id'] ?? entry['id'])?.toString();
+      if (direct != null && direct.isNotEmpty) return direct;
+    }
+    return null;
+  }
+
+  void _onConversationsUpdated(List<Conversation> convs) {
+    final mapped = <String, Conversation>{};
+    for (final conv in convs) {
+      if (conv.type != 'direct') continue;
+      String? otherId = _extractParticipantId(conv.otherParticipant);
+      if (otherId == null || otherId == _currentUserId) {
+        otherId = null;
+        for (final p in conv.participants) {
+          final pid = _extractParticipantId(p);
+          if (pid != null && pid.isNotEmpty && pid != _currentUserId) {
+            otherId = pid;
+            break;
+          }
+        }
+      }
+      if (otherId != null && otherId.isNotEmpty) {
+        final existing = mapped[otherId];
+        if (existing == null || conv.updatedAt.isAfter(existing.updatedAt)) {
+          mapped[otherId] = conv;
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _conversationByUserId = mapped;
+      _applyFilters();
+    });
   }
 
   Future<void> _initializeCallSocket() async {
@@ -181,6 +239,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
       setState(() => isLoading = true);
       final data = await _employeeService.getAllEmployees();
       final currentUserId = await _authService.getUserId();
+      _currentUserId = currentUserId;
       final employeeList = data
           .map((e) => Employee.fromJson(e))
           .where((emp) => emp.id != currentUserId)
@@ -577,7 +636,8 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
       Navigator.pop(context); // Pop loading dialog
 
       if (conversation != null) {
-        Navigator.push(
+        _chatService.markConversationRead(conversation.id);
+        await Navigator.push(
           context,
           MaterialPageRoute(
             builder: (context) => ChatScreen(
@@ -587,6 +647,11 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
             ),
           ),
         );
+        if (mounted) {
+          _chatService.markConversationRead(conversation.id);
+          _chatService.loadConversations();
+          _chatService.fetchConversations();
+        }
       } else {
         _showSnackBar('Failed to open chat conversation');
       }
@@ -624,7 +689,20 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
       }).toList();
     }
 
-    filteredEmployees = list;
+    // WhatsApp-style ordering: most recent active chats first, then alphabetical
+    final sorted = List<Employee>.from(list);
+    sorted.sort((a, b) {
+      final convA = _conversationByUserId[a.id];
+      final convB = _conversationByUserId[b.id];
+      if (convA != null && convB != null) {
+        return convB.updatedAt.compareTo(convA.updatedAt);
+      }
+      if (convA != null) return -1;
+      if (convB != null) return 1;
+      return a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase());
+    });
+
+    filteredEmployees = sorted;
   }
 
   void _onSearchChanged(String query) {
@@ -1318,6 +1396,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                       icon: Icons.person_rounded,
                       label: 'Direct Messages',
                       isSelected: _tabController.index == 0,
+                      badgeCount: _totalDirectUnread(),
                     ),
                     _buildTab(
                       icon: Icons.groups_2_rounded,
@@ -1334,10 +1413,19 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
     );
   }
 
+  int _totalDirectUnread() {
+    var total = 0;
+    for (final conv in _conversationByUserId.values) {
+      total += conv.unreadCount;
+    }
+    return total;
+  }
+
   Widget _buildTab({
     required IconData icon,
     required String label,
     required bool isSelected,
+    int badgeCount = 0,
   }) {
     return Tab(
       height: 38,
@@ -1346,14 +1434,35 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
         children: [
           Icon(icon, size: 17),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-              letterSpacing: -0.1,
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: -0.1,
+              ),
             ),
           ),
+          if (badgeCount > 0) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: ChatDesign.online,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                badgeCount > 99 ? '99+' : '$badgeCount',
+                style: const TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1597,25 +1706,85 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
 
   // ===================== EMPLOYEE CARD WITH 3 ACTION ICONS =====================
 
+  String _formatLastMessagePreview(Conversation? conv) {
+    if (conv == null || conv.lastMessage == null) return '';
+    final lm = conv.lastMessage!;
+    final rawText = (lm['text'] ?? lm['content'] ?? '').toString().trim();
+    final msgType = (lm['type'] ?? '').toString().toLowerCase();
+    final preview = rawText.isNotEmpty
+        ? rawText
+        : (msgType == 'image'
+            ? 'Photo'
+            : msgType == 'video'
+                ? 'Video'
+                : msgType == 'file' || msgType == 'document'
+                    ? 'Document'
+                    : 'Message');
+
+    final rawSender = lm['senderId'];
+    final senderId = rawSender is Map
+        ? (rawSender['_id'] ?? rawSender['id'] ?? '').toString()
+        : (rawSender ?? '').toString();
+    if (_currentUserId != null && senderId == _currentUserId) {
+      return 'You: $preview';
+    }
+    return preview;
+  }
+
+  String _formatChatTimestamp(Conversation? conv) {
+    if (conv == null || conv.lastMessage == null) return '';
+    DateTime dt = conv.updatedAt;
+    final rawTs = conv.lastMessage?['timestamp']?.toString();
+    if (rawTs != null && rawTs.isNotEmpty) {
+      dt = DateTime.tryParse(rawTs)?.toLocal() ?? dt.toLocal();
+    } else {
+      dt = dt.toLocal();
+    }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(dt.year, dt.month, dt.day);
+    if (msgDay == today) {
+      final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+      final min = dt.minute.toString().padLeft(2, '0');
+      final amPm = dt.hour >= 12 ? 'PM' : 'AM';
+      return '$hour:$min $amPm';
+    }
+    if (today.difference(msgDay).inDays == 1) {
+      return 'Yesterday';
+    }
+    return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year % 100}';
+  }
+
   Widget _buildEmployeeCard(Employee emp) {
     final fullName = emp.fullName;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = isDark ? const Color(0xFF1E2640) : ChatDesign.surface;
     final border = isDark ? const Color(0xFF2D3748) : ChatDesign.border;
     final textPrimary = isDark ? const Color(0xFFF8FAFC) : ChatDesign.textPrimary;
+    final textSecondary =
+        isDark ? const Color(0xFFCBD5E1) : ChatDesign.textSecondary;
+
+    final conv = _conversationByUserId[emp.id];
+    final unreadCount = conv?.unreadCount ?? 0;
+    final lastPreview = _formatLastMessagePreview(conv);
+    final lastTime = _formatChatTimestamp(conv);
 
     return Container(
       decoration: BoxDecoration(
         color: surface,
         borderRadius: BorderRadius.circular(ChatDesign.radiusLg),
-        border: Border.all(color: border),
+        border: Border.all(
+          color: unreadCount > 0
+              ? ChatDesign.online.withValues(alpha: 0.45)
+              : border,
+        ),
         boxShadow: isDark ? null : ChatDesign.cardShadow,
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(ChatDesign.radiusLg),
-          onTap: () => _showEmployeeOptions(emp),
+          onTap: () => _startChatWithEmployee(emp),
           onLongPress: () => _showQuickActions(emp),
           child: Padding(
             padding: const EdgeInsets.symmetric(
@@ -1624,70 +1793,138 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
             ),
             child: Row(
               children: [
-                // Avatar
-                _buildAvatar(emp, radius: 22, fontSize: 16),
+                // Avatar (tap for contact info & options)
+                GestureDetector(
+                  onTap: () => _showEmployeeOptions(emp),
+                  child: _buildAvatar(emp, radius: 23, fontSize: 16),
+                ),
                 const SizedBox(width: 12),
 
-                // Name & Designation & Department
+                // Name + Time + Last Chat Preview + Unread Badge (WhatsApp-style)
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        fullName,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: textPrimary,
-                          letterSpacing: -0.2,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 3),
                       Row(
                         children: [
-                          if (emp.designation.isNotEmpty)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
+                          Expanded(
+                            child: Text(
+                              fullName,
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: textPrimary,
+                                letterSpacing: -0.2,
                               ),
-                              decoration: BoxDecoration(
-                                color: ChatDesign.primarySoft,
-                                borderRadius: BorderRadius.circular(5),
-                                border: Border.all(
-                                  color: ChatDesign.primaryLight,
-                                  width: 0.8,
-                                ),
-                              ),
-                              child: Text(
-                                emp.designation,
-                                style: const TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: ChatDesign.primaryDark,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          if (emp.designation.isNotEmpty &&
-                              emp.department.isNotEmpty)
+                          ),
+                          if (lastTime.isNotEmpty) ...[
                             const SizedBox(width: 6),
-                          if (emp.department.isNotEmpty)
-                            Flexible(
-                              child: Text(
-                                emp.department,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: ChatDesign.textMuted,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            Text(
+                              lastTime,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: unreadCount > 0
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: unreadCount > 0
+                                    ? ChatDesign.online
+                                    : ChatDesign.textMuted,
                               ),
                             ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: lastPreview.isNotEmpty
+                                ? Text(
+                                    lastPreview,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: unreadCount > 0
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: unreadCount > 0
+                                          ? textPrimary
+                                          : textSecondary,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  )
+                                : Row(
+                                    children: [
+                                      if (emp.designation.isNotEmpty)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: ChatDesign.primarySoft,
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                            border: Border.all(
+                                              color: ChatDesign.primaryLight,
+                                              width: 0.8,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            emp.designation,
+                                            style: const TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: ChatDesign.primaryDark,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      if (emp.designation.isNotEmpty &&
+                                          emp.department.isNotEmpty)
+                                        const SizedBox(width: 6),
+                                      if (emp.department.isNotEmpty)
+                                        Flexible(
+                                          child: Text(
+                                            emp.department,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: ChatDesign.textMuted,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                          ),
+                          if (unreadCount > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              constraints: const BoxConstraints(minWidth: 20),
+                              height: 20,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: ChatDesign.online,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                unreadCount > 99 ? '99+' : '$unreadCount',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -1705,16 +1942,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                 ),
                 const SizedBox(width: 6),
 
-                // Action 2: Messages (Chat)
-                _buildActionIconButton(
-                  icon: Icons.chat_bubble_outline_rounded,
-                  color: ChatDesign.primary,
-                  tooltip: 'Message',
-                  onTap: () => _startChatWithEmployee(emp),
-                ),
-                const SizedBox(width: 6),
-
-                // Action 3: Video Call
+                // Action 2: Video Call
                 _buildActionIconButton(
                   icon: Icons.videocam_rounded,
                   color: ChatDesign.info,
@@ -1797,6 +2025,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _conversationsSubscription?.cancel();
     _chatService.dispose();
     _notificationSubscription?.cancel();
     _callSocketService.disconnect();

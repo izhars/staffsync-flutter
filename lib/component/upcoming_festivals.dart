@@ -49,25 +49,46 @@ class UpcomingFestivals extends StatefulWidget {
   });
 
   @override
-  State<UpcomingFestivals> createState() => _UpcomingFestivalsState();
+  State<UpcomingFestivals> createState() => UpcomingFestivalsState();
 }
 
-class _UpcomingFestivalsState extends State<UpcomingFestivals> {
+class UpcomingFestivalsState extends State<UpcomingFestivals>
+    with AutomaticKeepAliveClientMixin {
+  static List<Map<String, dynamic>>? _cachedHolidays;
   final HolidayService _holidayService = HolidayService();
   late Future<List<Map<String, dynamic>>> _holidaysFuture;
 
   static const Duration _istOffset = Duration(hours: 5, minutes: 30);
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   void initState() {
     super.initState();
-    _holidaysFuture = _holidayService.fetchUpcomingHolidays();
+    _holidaysFuture = _cachedHolidays != null
+        ? Future.value(_cachedHolidays!)
+        : _fetchAndCache();
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAndCache() async {
+    final list = await _holidayService.fetchUpcomingHolidays();
+    _cachedHolidays = list;
+    return list;
+  }
+
+  Future<void> refresh() async {
+    final future = _fetchAndCache();
+    if (mounted) {
+      setState(() {
+        _holidaysFuture = future;
+      });
+    }
+    await future;
   }
 
   void _retry() {
-    setState(() {
-      _holidaysFuture = _holidayService.fetchUpcomingHolidays();
-    });
+    refresh();
   }
 
   DateTime _convertToIST(DateTime utcDateTime) =>
@@ -138,6 +159,7 @@ class _UpcomingFestivalsState extends State<UpcomingFestivals> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isDark ? FestivalDesign.surfaceDark : FestivalDesign.surface;
     final border = isDark ? FestivalDesign.borderDark : FestivalDesign.border;

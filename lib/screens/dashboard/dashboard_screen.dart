@@ -6,6 +6,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:staffsync/app/sidebar.dart';
 import 'package:staffsync/screens/announcement_screen.dart';
+import '../assistant_screen.dart';
 import 'package:staffsync/screens/combo_off_screen.dart';
 import 'package:staffsync/screens/payroll_screen.dart';
 import '../../app/app_screen.dart';
@@ -172,6 +173,12 @@ class _DashboardScreenState extends State<DashboardScreen>
   Timer? _addressDebounce;
   final GlobalKey<DayTimeWidgetState> _dayTimeKey =
       GlobalKey<DayTimeWidgetState>();
+  final GlobalKey<AnnouncementsHomeWidgetState> _announcementsKey =
+      GlobalKey<AnnouncementsHomeWidgetState>();
+  final GlobalKey<UpcomingFestivalsState> _festivalsKey =
+      GlobalKey<UpcomingFestivalsState>();
+  final GlobalKey<CelebrationWidgetState> _celebrationsKey =
+      GlobalKey<CelebrationWidgetState>();
 
   // Services
   final GeocodingService _geocodingService = GeocodingService();
@@ -742,6 +749,12 @@ class _DashboardScreenState extends State<DashboardScreen>
           _loadTodayAttendance(),
           if (_dayTimeKey.currentState != null)
             _dayTimeKey.currentState!.refresh(),
+          if (_announcementsKey.currentState != null)
+            _announcementsKey.currentState!.refresh(),
+          if (_festivalsKey.currentState != null)
+            _festivalsKey.currentState!.refresh(),
+          if (_celebrationsKey.currentState != null)
+            _celebrationsKey.currentState!.refresh(),
         ]);
         final current = await LocationService.getCurrentLocation();
         if (current != null && mounted) {
@@ -1668,6 +1681,22 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     return Scaffold(
       backgroundColor: bg,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const AssistantScreen()),
+          );
+        },
+        backgroundColor: DashboardDesign.primary,
+        foregroundColor: Colors.white,
+        elevation: 4,
+        icon: const Icon(Icons.auto_awesome_rounded, size: 20),
+        label: const Text(
+          'Assistant',
+          style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+        ),
+      ),
       drawer: Sidebar(
         userName: _currentUser?.fullName ?? 'Loading...',
         userEmail: _currentUser?.email ?? 'Loading...',
@@ -1762,9 +1791,12 @@ class _DashboardScreenState extends State<DashboardScreen>
                   child: const Text('View all'),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: DashboardDesign.md),
-                child: AnnouncementsHomeWidget(showHeader: false),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+                child: AnnouncementsHomeWidget(
+                  key: _announcementsKey,
+                  showHeader: false,
+                ),
               ),
 
               // ─────────────────────────────────────────────
@@ -1779,9 +1811,12 @@ class _DashboardScreenState extends State<DashboardScreen>
                   child: const Text('View all'),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: DashboardDesign.md),
-                child: UpcomingFestivals(showHeader: false),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+                child: UpcomingFestivals(
+                  key: _festivalsKey,
+                  showHeader: false,
+                ),
               ),
 
               // ─────────────────────────────────────────────
@@ -1803,9 +1838,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                   child: const Text('View all'),
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: DashboardDesign.md),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DashboardDesign.md),
                 child: CelebrationWidget(
+                  key: _celebrationsKey,
                   showHeader: false,
                   showViewAllButton: false,
                 ),

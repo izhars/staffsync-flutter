@@ -234,18 +234,40 @@ class Conversation {
     this.otherParticipant,
   });
 
-  factory Conversation.fromJson(Map<String, dynamic> json) {
+  factory Conversation.fromJson(Map<dynamic, dynamic> raw) {
+    final json = Map<String, dynamic>.from(raw);
+    Map<String, dynamic>? parseMap(dynamic val) {
+      if (val is Map) return Map<String, dynamic>.from(val);
+      if (val is String && val.trim().isNotEmpty) return {'text': val};
+      return null;
+    }
+
+    int parseInt(dynamic val) {
+      if (val is int) return val;
+      if (val is num) return val.toInt();
+      if (val is String) return int.tryParse(val) ?? 0;
+      return 0;
+    }
+
+    DateTime parseDate(dynamic val) {
+      if (val is DateTime) return val;
+      if (val is String) return DateTime.tryParse(val) ?? DateTime.now();
+      return DateTime.now();
+    }
+
     return Conversation(
-      id: json['id'] ?? json['_id'] ?? '',
-      name: json['name'] ?? '',
-      type: json['type'] ?? 'direct',
-      participants: json['participants'] ?? [],
-      lastMessage: json['lastMessage'],
-      messageCount: json['messageCount'] ?? 0,
-      unreadCount: json['unreadCount'] ?? 0,
-      updatedAt: DateTime.parse(json['updatedAt']),
-      createdAt: DateTime.parse(json['createdAt']),
-      otherParticipant: json['otherParticipant'],
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      type: (json['type'] ?? 'direct').toString(),
+      participants: (json['participants'] as List?) ?? const [],
+      lastMessage: parseMap(json['lastMessage']),
+      messageCount: parseInt(json['messageCount']),
+      unreadCount: parseInt(json['unreadCount']),
+      updatedAt: parseDate(json['updatedAt']),
+      createdAt: parseDate(json['createdAt']),
+      otherParticipant: json['otherParticipant'] is Map
+          ? Map<String, dynamic>.from(json['otherParticipant'] as Map)
+          : null,
     );
   }
 

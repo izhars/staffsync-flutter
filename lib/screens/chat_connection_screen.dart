@@ -46,6 +46,10 @@ class _ChatScreenState extends State<ChatScreen>
   StreamSubscription<Map<String, bool>>? _typingUsersSubscription;
   StreamSubscription<bool>? _connectionSubscription;
 
+  int _currentPage = 1;
+  bool _hasMoreMessages = false;
+  bool _isLoadingOlder = false;
+
   // Modern color palette
   static const Color _primaryColor = Color(0xFF6366F1);
   static const Color _primaryDark = Color(0xFF4F46E5);
@@ -172,11 +176,17 @@ class _ChatScreenState extends State<ChatScreen>
           .getMessagesForConversation(widget.conversationId!);
       if (cachedMessages.isNotEmpty) {
         _updateMessages(cachedMessages);
-      } else {
-        await widget.chatService
-            .fetchConversationMessages(widget.conversationId!);
       }
-      widget.chatService.loadMessages(widget.conversationId!);
+      _currentPage = 1;
+      final hasMore = await widget.chatService.fetchConversationMessages(
+        widget.conversationId!,
+        page: 1,
+        limit: 50,
+      );
+      if (mounted) {
+        setState(() => _hasMoreMessages = hasMore);
+      }
+      widget.chatService.loadMessages(widget.conversationId!, page: 1, limit: 50);
     } else {
       final messagesWithUser = widget.chatService.messages
           .where((msg) =>
@@ -189,15 +199,61 @@ class _ChatScreenState extends State<ChatScreen>
     }
   }
 
+  Future<void> _loadOlderMessages() async {
+    if (widget.conversationId == null || _isLoadingOlder || !_hasMoreMessages) {
+      return;
+    }
+    setState(() => _isLoadingOlder = true);
+    final prevMaxExtent = _scrollController.hasClients
+        ? _scrollController.position.maxScrollExtent
+        : 0.0;
+    final prevOffset =
+        _scrollController.hasClients ? _scrollController.offset : 0.0;
+
+    final nextPage = _currentPage + 1;
+    final hasMore = await widget.chatService.fetchConversationMessages(
+      widget.conversationId!,
+      page: nextPage,
+      limit: 50,
+    );
+    if (!mounted) return;
+    setState(() {
+      _currentPage = nextPage;
+      _hasMoreMessages = hasMore;
+      _isLoadingOlder = false;
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        final newMaxExtent = _scrollController.position.maxScrollExtent;
+        final delta = newMaxExtent - prevMaxExtent;
+        if (delta > 0) {
+          _scrollController.jumpTo(prevOffset + delta);
+        }
+      }
+    });
+  }
+
   Future<void> _refreshMessages() async {
     if (widget.conversationId != null) {
-      await widget.chatService
-          .fetchConversationMessages(widget.conversationId!);
+      _currentPage = 1;
+      final hasMore = await widget.chatService.fetchConversationMessages(
+        widget.conversationId!,
+        page: 1,
+        limit: 50,
+      );
+      if (mounted) {
+        setState(() => _hasMoreMessages = hasMore);
+      }
     }
   }
 
   void _updateMessages(List<Message> messages) {
     if (!mounted) return;
+    final wasAtBottom = !_scrollController.hasClients ||
+        (_scrollController.position.maxScrollExtent -
+                _scrollController.offset) <
+            120;
 
     setState(() {
       _messages = messages.where((msg) {
@@ -209,7 +265,9 @@ class _ChatScreenState extends State<ChatScreen>
     });
 
     _markMessagesAsRead();
-    _scrollToBottom();
+    if (!_isLoadingOlder && wasAtBottom) {
+      _scrollToBottom();
+    }
   }
 
   void _scrollToBottom({bool animated = true}) {
@@ -1311,10 +1369,55 @@ class _ChatScreenState extends State<ChatScreen>
                         parent:
                         AlwaysScrollableScrollPhysics(),
                       ),
-                      itemCount: _messages.length,
+                      itemCount: _messages.length + ((_hasMoreMessages || _isLoadingOlder) ? 1 : 0),
                       itemBuilder: (context, index) {
+                        final showLoader = _hasMoreMessages || _isLoadingOlder;
+                        if (showLoader && index == 0) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Center(
+                              child: _isLoadingOlder
+                                  ? SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: _primaryColor,
+                                      ),
+                                    )
+                                  : TextButton.icon(
+                                      onPressed: _loadOlderMessages,
+                                      icon: const Icon(
+                                        Icons.history_rounded,
+                                        size: 16,
+                                      ),
+                                      label: const Text(
+                                        'Load older messages',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: _primaryColor,
+                                        backgroundColor:
+                                            _primaryColor.withValues(alpha: 0.08),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 6,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          );
+                        }
+                        final msgIndex = showLoader ? index - 1 : index;
                         return _buildMessageBubble(
-                            _messages[index], index);
+                            _messages[msgIndex], msgIndex);
                       },
                     ),
                   ),

@@ -56,22 +56,43 @@ class AnnouncementsHomeWidget extends StatefulWidget {
 
   @override
   State<AnnouncementsHomeWidget> createState() =>
-      _AnnouncementsHomeWidgetState();
+      AnnouncementsHomeWidgetState();
 }
 
-class _AnnouncementsHomeWidgetState extends State<AnnouncementsHomeWidget> {
+class AnnouncementsHomeWidgetState extends State<AnnouncementsHomeWidget>
+    with AutomaticKeepAliveClientMixin {
+  static List<Announcement>? _cachedItems;
   late Future<List<Announcement>> _futureAnnouncements;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    _futureAnnouncements = AnnouncementService().fetchAnnouncements();
+    _futureAnnouncements = _cachedItems != null
+        ? Future.value(_cachedItems!)
+        : _fetchAndCache();
+  }
+
+  Future<List<Announcement>> _fetchAndCache() async {
+    final list = await AnnouncementService().fetchAnnouncements();
+    _cachedItems = list;
+    return list;
+  }
+
+  Future<void> refresh() async {
+    final future = _fetchAndCache();
+    if (mounted) {
+      setState(() {
+        _futureAnnouncements = future;
+      });
+    }
+    await future;
   }
 
   void _retry() {
-    setState(() {
-      _futureAnnouncements = AnnouncementService().fetchAnnouncements();
-    });
+    refresh();
   }
 
   Color _getPriorityColor(String priority) {
@@ -125,6 +146,7 @@ class _AnnouncementsHomeWidgetState extends State<AnnouncementsHomeWidget> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = isDark ? AnnouncementDesign.surfaceDark : AnnouncementDesign.surface;
     final border =

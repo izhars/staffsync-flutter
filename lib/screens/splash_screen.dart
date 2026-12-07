@@ -172,8 +172,13 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final AuthService _authService = AuthService();
+
+  late final AnimationController _logoController;
+  late final Animation<double> _logoScale;
+  late final Animation<double> _haloScale;
+  late final Animation<double> _haloOpacity;
 
   bool _processing = true;
   bool _hasHandledNotification = false;
@@ -188,12 +193,25 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    _logoController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    )..repeat(reverse: true);
+    final curved = CurvedAnimation(
+      parent: _logoController,
+      curve: Curves.easeInOut,
+    );
+    _logoScale = Tween<double>(begin: 0.98, end: 1.045).animate(curved);
+    _haloScale = Tween<double>(begin: 0.96, end: 1.18).animate(curved);
+    _haloOpacity = Tween<double>(begin: 0.24, end: 0.05).animate(curved);
+
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
   @override
   void dispose() {
+    _logoController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -673,67 +691,55 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: _buildBody(),
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: _buildBody(isDark),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(bool isDark) {
     if (!_initialLocationCheckDone && _checkingLocation) {
       return Scaffold(
-        backgroundColor: SplashDesign.surface,
+        backgroundColor: isDark ? const Color(0xFF0B0F19) : SplashDesign.bg,
         body: _buildBackdrop(
+          isDark: isDark,
           child: const Center(
-            child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(SplashDesign.primary),
+            child: SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                valueColor: AlwaysStoppedAnimation<Color>(SplashDesign.primary),
+              ),
             ),
           ),
         ),
       );
     }
-    if (!_locationGranted) return _buildLocationGate();
-    return _buildSplash();
+    if (!_locationGranted) return _buildLocationGate(isDark);
+    return _buildSplash(isDark);
   }
 
   // ===================== SHARED BACKDROP =====================
 
-  Widget _buildBackdrop({required Widget child}) {
+  Widget _buildBackdrop({required bool isDark, required Widget child}) {
+    final topTint = isDark
+        ? const Color(0xFF1E1B4B).withValues(alpha: 0.45)
+        : SplashDesign.primarySoft;
+    final baseBg = isDark ? const Color(0xFF0B0F19) : SplashDesign.bg;
+
     return Stack(
       children: [
         Positioned.fill(
           child: Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [SplashDesign.primarySoft, Colors.white, Colors.white],
-                stops: [0, 0.5, 1],
+                colors: [topTint, baseBg, baseBg],
+                stops: const [0.0, 0.42, 1.0],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
-            ),
-          ),
-        ),
-        Positioned(
-          top: -90,
-          right: -70,
-          child: Container(
-            width: 260,
-            height: 260,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: SplashDesign.primary.withOpacity(0.07),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: -110,
-          left: -90,
-          child: Container(
-            width: 300,
-            height: 300,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: SplashDesign.info.withOpacity(0.05),
             ),
           ),
         ),
@@ -744,67 +750,138 @@ class _SplashScreenState extends State<SplashScreen>
 
   // ===================== BRAND HEADER =====================
 
-  Widget _buildBrandHeader({bool compact = false}) {
-    final tile = compact ? 88.0 : 108.0;
-    final logo = compact ? 54.0 : 70.0;
+  Widget _buildBrandHeader({bool compact = false, bool isDark = false}) {
+    final tile = compact ? 76.0 : 96.0;
+    final logo = compact ? 48.0 : 62.0;
+    final cardSurface = isDark ? const Color(0xFF111827) : SplashDesign.surface;
+    final cardBorder = isDark ? const Color(0xFF1F2937) : SplashDesign.border;
+    final titleColor = isDark ? Colors.white : SplashDesign.textPrimary;
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(milliseconds: 550),
       curve: Curves.easeOutCubic,
       builder: (_, t, child) => Opacity(
         opacity: t,
         child: Transform.translate(
-          offset: Offset(0, (1 - t) * 18),
+          offset: Offset(0, (1 - t) * 14),
           child: child,
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: tile,
-            height: tile,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: SplashDesign.surface,
-              borderRadius: BorderRadius.circular(tile * 0.3),
-              border: Border.all(color: SplashDesign.primaryLight, width: 1),
-              boxShadow: [
-                ...SplashDesign.primaryGlow,
-                ...SplashDesign.softShadow,
-              ],
-            ),
-            child: Image.asset(
-              'assets/staff_syncc.png',
-              width: logo,
-              height: logo,
-              fit: BoxFit.contain,
+          AnimatedBuilder(
+            animation: _logoController,
+            builder: (context, child) {
+              return Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  Transform.scale(
+                    scale: _haloScale.value,
+                    child: Container(
+                      width: tile,
+                      height: tile,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: SplashDesign.primary.withValues(
+                            alpha: _haloOpacity.value,
+                          ),
+                          width: 2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: SplashDesign.primary.withValues(
+                              alpha: _haloOpacity.value * 0.75,
+                            ),
+                            blurRadius: 24,
+                            spreadRadius: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Transform.scale(
+                    scale: _logoScale.value,
+                    child: child,
+                  ),
+                ],
+              );
+            },
+            child: Container(
+              width: tile,
+              height: tile,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: cardSurface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: cardBorder, width: 1),
+                boxShadow: isDark ? null : SplashDesign.cardShadow,
+              ),
+              child: Image.asset(
+                'assets/staff_syncc.png',
+                width: logo,
+                height: logo,
+                fit: BoxFit.contain,
+              ),
             ),
           ),
-          SizedBox(height: compact ? SplashDesign.md : SplashDesign.lg),
-          Text.rich(
-            const TextSpan(
-              children: [
-                TextSpan(
-                  text: 'Staff',
-                  style: TextStyle(color: SplashDesign.textPrimary),
+          SizedBox(height: compact ? 14 : 20),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                'Staff',
+                style: TextStyle(
+                  fontFamily: 'DM Sans',
+                  fontSize: compact ? 28 : 34,
+                  fontWeight: FontWeight.w600,
+                  color: titleColor,
+                  letterSpacing: -1.0,
+                  height: 1.08,
                 ),
-                TextSpan(
-                  text: 'Sync',
-                  style: TextStyle(color: SplashDesign.primary),
+              ),
+              ShaderMask(
+                blendMode: BlendMode.srcIn,
+                shaderCallback: (bounds) => const LinearGradient(
+                  colors: [
+                    SplashDesign.primary,
+                    Color(0xFF38BDF8),
+                    Color(0xFF6366F1),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ).createShader(bounds),
+                child: Text(
+                  'Sync',
+                  style: TextStyle(
+                    fontFamily: 'DM Sans',
+                    fontSize: compact ? 28 : 34,
+                    fontWeight: FontWeight.w700,
+                    fontStyle: FontStyle.italic,
+                    color: Colors.white,
+                    letterSpacing: -0.6,
+                    height: 1.08,
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'SMART WORKFORCE & ATTENDANCE',
             style: TextStyle(
-              fontSize: compact ? 28 : 36,
-              fontWeight: FontWeight.w800,
-              letterSpacing: compact ? -0.8 : -1.0,
-              height: 1.1,
+              fontFamily: 'DM Mono',
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+              color: SplashDesign.textMuted,
+              letterSpacing: 1.8,
             ),
           ),
-          const SizedBox(height: SplashDesign.sm - 2),
-          const Text('SMART ATTENDANCE', style: SplashDesign.label),
         ],
       ),
     );
@@ -812,12 +889,20 @@ class _SplashScreenState extends State<SplashScreen>
 
   // ===================== LOCATION GATE =====================
 
-  Widget _buildLocationGate() {
+  Widget _buildLocationGate(bool isDark) {
     final busy = _locationActionInFlight || _checkingLocation;
+    final surface = isDark ? const Color(0xFF111827) : SplashDesign.surface;
+    final border = isDark ? const Color(0xFF1F2937) : SplashDesign.border;
+    final mutedSurface =
+        isDark ? const Color(0xFF1E293B) : SplashDesign.surfaceMuted;
+    final titleColor = isDark ? Colors.white : SplashDesign.textPrimary;
+    final subColor =
+        isDark ? const Color(0xFF94A3B8) : SplashDesign.textSecondary;
 
     return Scaffold(
-      backgroundColor: SplashDesign.surface,
+      backgroundColor: isDark ? const Color(0xFF0B0F19) : SplashDesign.bg,
       body: _buildBackdrop(
+        isDark: isDark,
         child: SafeArea(
           child: Column(
             children: [
@@ -825,49 +910,51 @@ class _SplashScreenState extends State<SplashScreen>
                 child: Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: SplashDesign.lg,
-                      vertical: SplashDesign.lg,
+                      horizontal: 20,
+                      vertical: 20,
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _buildBrandHeader(compact: true),
-                        const SizedBox(height: SplashDesign.xl),
+                        _buildBrandHeader(compact: true, isDark: isDark),
+                        const SizedBox(height: 24),
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(SplashDesign.lg),
+                          padding: const EdgeInsets.all(20),
                           decoration: BoxDecoration(
-                            color: SplashDesign.surface,
-                            borderRadius:
-                            BorderRadius.circular(SplashDesign.radiusXl),
-                            border: Border.all(color: SplashDesign.border),
-                            boxShadow: SplashDesign.cardShadow,
+                            color: surface,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: border),
+                            boxShadow: isDark ? null : SplashDesign.cardShadow,
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Compact header row: badge + title/message
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   _buildLocationBadge(),
-                                  const SizedBox(width: SplashDesign.md),
+                                  const SizedBox(width: 14),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           _locationTitle,
-                                          style: SplashDesign.h3,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            color: titleColor,
+                                          ),
                                         ),
-                                        const SizedBox(height: SplashDesign.xs),
+                                        const SizedBox(height: 4),
                                         Text(
                                           _locationMessage,
-                                          style: SplashDesign.caption.copyWith(
-                                            color: SplashDesign.textSecondary,
-                                            fontWeight: FontWeight.w500,
-                                            height: 1.4,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: subColor,
+                                            height: 1.45,
                                           ),
                                         ),
                                       ],
@@ -875,15 +962,66 @@ class _SplashScreenState extends State<SplashScreen>
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: SplashDesign.lg),
-                              _buildWhyChip(),
-                              const SizedBox(height: SplashDesign.md),
+                              const SizedBox(height: 16),
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: mutedSurface,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: border),
+                                ),
+                                child: Column(
+                                  children: [
+                                    _buildPermissionRow(
+                                      icon: Icons.location_on_rounded,
+                                      iconColor: _accent,
+                                      title: 'Location Access',
+                                      subtitle:
+                                          'Verifies office geo-fence at punch-in & out',
+                                      statusText: 'Required',
+                                      statusColor: _accent,
+                                      isDark: isDark,
+                                    ),
+                                    Divider(
+                                      height: 18,
+                                      thickness: 1,
+                                      color: border,
+                                    ),
+                                    _buildPermissionRow(
+                                      icon: Icons.face_retouching_natural,
+                                      iconColor: SplashDesign.primary,
+                                      title: 'Camera & Biometrics',
+                                      subtitle:
+                                          'Used only when punching attendance',
+                                      statusText: 'On punch',
+                                      statusColor: SplashDesign.primary,
+                                      isDark: isDark,
+                                    ),
+                                    Divider(
+                                      height: 18,
+                                      thickness: 1,
+                                      color: border,
+                                    ),
+                                    _buildPermissionRow(
+                                      icon: Icons.notifications_active_outlined,
+                                      iconColor: SplashDesign.present,
+                                      title: 'Notifications',
+                                      subtitle:
+                                          'Shift reminders & leave approvals',
+                                      statusText: 'Alerts',
+                                      statusColor: SplashDesign.present,
+                                      isDark: isDark,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 18),
                               _buildGradientButton(
                                 label: _locationPrimaryLabel,
                                 icon: _locationButtonIcon,
                                 loading: busy,
                                 onPressed:
-                                busy ? null : _locationPrimaryOnPressed,
+                                    busy ? null : _locationPrimaryOnPressed,
                               ),
                             ],
                           ),
@@ -907,6 +1045,71 @@ class _SplashScreenState extends State<SplashScreen>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPermissionRow({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required String statusText,
+    required Color statusColor,
+    required bool isDark,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: iconColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 17, color: iconColor),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? Colors.white : SplashDesign.textPrimary,
+                ),
+              ),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: isDark
+                      ? const Color(0xFF94A3B8)
+                      : SplashDesign.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            statusText,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: statusColor,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -959,74 +1162,39 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
-  Widget _buildWhyChip() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: SplashDesign.md,
-        vertical: SplashDesign.sm + 2,
-      ),
-      decoration: BoxDecoration(
-        color: SplashDesign.surfaceMuted,
-        borderRadius: BorderRadius.circular(SplashDesign.radiusMd),
-        border: Border.all(color: SplashDesign.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(5),
-            decoration: BoxDecoration(
-              color: SplashDesign.primarySoft,
-              borderRadius: BorderRadius.circular(SplashDesign.radiusSm - 2),
-            ),
-            child: const Icon(
-              Icons.verified_user_rounded,
-              size: 14,
-              color: SplashDesign.primary,
-            ),
-          ),
-          const SizedBox(width: SplashDesign.sm + 2),
-          const Expanded(
-            child: Text(
-              'Used only to verify your attendance location.',
-              style: SplashDesign.caption,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   // ===================== SPLASH =====================
 
-  Widget _buildSplash() {
+  Widget _buildSplash(bool isDark) {
     final isError = !_processing && _statusMessage.startsWith('Error');
 
     return Scaffold(
-      backgroundColor: SplashDesign.surface,
+      backgroundColor: isDark ? const Color(0xFF0B0F19) : SplashDesign.bg,
       body: _buildBackdrop(
+        isDark: isDark,
         child: SafeArea(
           child: SizedBox.expand(
             child: Column(
               children: [
                 const Spacer(flex: 5),
-                _buildBrandHeader(),
+                _buildBrandHeader(isDark: isDark),
                 const SizedBox(height: SplashDesign.xl + SplashDesign.md),
 
                 // Progress
                 SizedBox(
-                  width: 120,
-                  height: 4,
+                  width: 140,
+                  height: 3.5,
                   child: _processing
                       ? ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: const LinearProgressIndicator(
-                      backgroundColor: SplashDesign.primaryLight,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        SplashDesign.primary,
-                      ),
-                    ),
-                  )
+                          borderRadius: BorderRadius.circular(4),
+                          child: LinearProgressIndicator(
+                            backgroundColor: isDark
+                                ? const Color(0xFF1E293B)
+                                : SplashDesign.primaryLight,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              SplashDesign.primary,
+                            ),
+                          ),
+                        )
                       : null,
                 ),
                 const SizedBox(height: SplashDesign.md),

@@ -85,10 +85,14 @@ class CelebrationWidget extends StatefulWidget {
   });
 
   @override
-  State<CelebrationWidget> createState() => _CelebrationWidgetState();
+  State<CelebrationWidget> createState() => CelebrationWidgetState();
 }
 
-class _CelebrationWidgetState extends State<CelebrationWidget> {
+class CelebrationWidgetState extends State<CelebrationWidget>
+    with AutomaticKeepAliveClientMixin {
+  static List<_TodayRow>? _cachedTodayRows;
+  static List<_UpcomingRow>? _cachedUpcomingRows;
+
   final CelebrationService _service = CelebrationService();
 
   bool _isLoading = true;
@@ -97,10 +101,21 @@ class _CelebrationWidgetState extends State<CelebrationWidget> {
   List<_UpcomingRow> _upcomingRows = const [];
 
   @override
+  bool get wantKeepAlive => true;
+
+  @override
   void initState() {
     super.initState();
-    _load();
+    if (_cachedTodayRows != null && _cachedUpcomingRows != null) {
+      _todayRows = _cachedTodayRows!;
+      _upcomingRows = _cachedUpcomingRows!;
+      _isLoading = false;
+    } else {
+      _load();
+    }
   }
+
+  Future<void> refresh() => _load();
 
   Future<void> _load() async {
     setState(() {
@@ -134,10 +149,13 @@ class _CelebrationWidgetState extends State<CelebrationWidget> {
             .map((e) => _UpcomingRow(e, _EventKind.workAnniversary)),
       ]..sort((a, b) => a.event.daysUntil.compareTo(b.event.daysUntil));
 
+      _cachedTodayRows = todayRows;
+      _cachedUpcomingRows = upcomingRows.take(5).toList(growable: false);
+
       if (!mounted) return;
       setState(() {
-        _todayRows = todayRows;
-        _upcomingRows = upcomingRows.take(5).toList(growable: false);
+        _todayRows = _cachedTodayRows!;
+        _upcomingRows = _cachedUpcomingRows!;
         _isLoading = false;
       });
     } catch (e, st) {
@@ -152,6 +170,7 @@ class _CelebrationWidgetState extends State<CelebrationWidget> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg =
         isDark ? CelebrationDesign.surfaceDark : CelebrationDesign.surface;

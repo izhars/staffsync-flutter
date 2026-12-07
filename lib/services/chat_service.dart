@@ -693,8 +693,10 @@ class ChatService {
 
     socket!.on('new-conversation', (data) {
       try {
-        if (data is Map<String, dynamic> && data['conversation'] != null) {
-          final conversation = Conversation.fromJson(data['conversation']);
+        if (data is Map && data['conversation'] is Map) {
+          final conversation = Conversation.fromJson(
+            Map<String, dynamic>.from(data['conversation'] as Map),
+          );
           _conversations.insert(0, conversation);
           _conversationsController.add(List.unmodifiable(_conversations));
         }
@@ -703,7 +705,12 @@ class ChatService {
     });
 
     socket!.on('conversation-updated', (data) {
-      _updateConversation(data);
+      if (data is Map) {
+        _updateConversation(
+          Map<String, dynamic>.from(data),
+          incrementUnread: false,
+        );
+      }
     });
 
     // Error events
@@ -728,57 +735,69 @@ class ChatService {
 
   void _handleMessagesLoaded(dynamic data) {
     try {
+      if (data is Map) {
+        final map = Map<String, dynamic>.from(data);
+        final messagesData = map['messages'];
+        final conversationId = map['conversationId']?.toString();
+        final page = (map['page'] is int)
+            ? map['page'] as int
+            : int.tryParse(map['page']?.toString() ?? '1') ?? 1;
 
-      if (data is Map<String, dynamic>) {
-        final messagesData = data['messages'];
-        final conversationId = data['conversationId'];
+        if (messagesData is List) {
+          final loadedMessages = messagesData
+              .whereType<Map>()
+              .map((item) => Message.fromJson(Map<String, dynamic>.from(item)))
+              .toList();
 
-        if (messagesData != null && messagesData is List) {
-
-          final loadedMessages = messagesData.map((item) => Message.fromJson(item)).toList();
-
-          if (conversationId != null) {
+          if (conversationId != null && page == 1) {
             _messages.removeWhere((msg) => msg.conversationId == conversationId);
           }
 
-          _messages.addAll(loadedMessages);
+          final existingIds = _messages.map((m) => m.id).toSet();
+          for (final msg in loadedMessages) {
+            if (!existingIds.contains(msg.id)) {
+              _messages.add(msg);
+              existingIds.add(msg.id);
+            }
+          }
           _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
           _messagesController.add(List.unmodifiable(_messages));
-        } else {
         }
-      } else {
       }
-    } catch (e, stackTrace) {
+    } catch (e) {
+      debugPrint('❌ Error handling messages-loaded: $e');
     }
   }
 
   void _handleConversationsLoaded(dynamic data) {
     try {
-      if (data is Map<String, dynamic>) {
-        final conversationsData = data['conversations'] ?? data['data'];
-
-        if (conversationsData != null && conversationsData is List) {
-          final convos = conversationsData.map((item) => Conversation.fromJson(item)).toList();
-          _conversations = convos;
-          _conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-          _conversationsController.add(List.unmodifiable(_conversations));
-
-          // ✅ FIX #1: _conversations is populated now — request bulk
-          // online status for everyone we actually have a conversation with.
-          _requestOnlineStatusForConversations();
-        }
+      List<dynamic>? rawList;
+      if (data is Map) {
+        final map = Map<String, dynamic>.from(data);
+        final candidate = map['conversations'] ?? map['data'];
+        if (candidate is List) rawList = candidate;
       } else if (data is List) {
-        // Direct array format
-        final convos = (data as List).map((item) => Conversation.fromJson(item)).toList();
+        rawList = data;
+      }
+
+      if (rawList != null) {
+        final convos = <Conversation>[];
+        for (final item in rawList) {
+          if (item is Map) {
+            try {
+              convos.add(Conversation.fromJson(item));
+            } catch (e) {
+              debugPrint('⚠️ Skipping malformed conversation: $e');
+            }
+          }
+        }
         _conversations = convos;
         _conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
         _conversationsController.add(List.unmodifiable(_conversations));
-
-        // ✅ FIX #1: same as above, for the direct-array response shape.
         _requestOnlineStatusForConversations();
-      } else {
       }
-    } catch (e, stackTrace) {
+    } catch (e) {
+      debugPrint('❌ Error handling conversations-loaded: $e');
     }
   }
 
@@ -964,6 +983,30 @@ class ChatService {
     socket!.emit('load-conversations', {});
   }
 
+  /// REST fallback/preload for conversations (ensures lastMessage & unreadCount
+  /// load immediately even before socket finishes connecting).
+  Future<void> fetchConversations() async {
+    try {
+      final token = await AuthService().getToken();
+      if (token == null || token.isEmpty) return;
+
+      final response = await http.get(
+        Uri.parse('$_baseUrl/chat/conversations'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        _handleConversationsLoaded(decoded);
+      }
+    } catch (e) {
+      debugPrint('⚠️ REST fetchConversations failed: $e');
+    }
+  }
+
   // Update presence
   void updatePresence(String status) {
     if (!_isConnected) return;
@@ -971,15 +1014,22 @@ class ChatService {
   }
 
   // Update fetchConversationMessages method:
-  Future<void> fetchConversationMessages(String conversationId) async {
+  Future<bool> fetchConversationMessages(
+    String conversationId, {
+    int page = 1,
+    int limit = 50,
+  }) async {
     try {
       final token = await AuthService().getToken();
       if (token == null) {
         throw Exception('No auth token found');
       }
 
+      final uri = Uri.parse(
+        '$_baseUrl/chat/conversations/$conversationId/messages?page=$page&limit=$limit',
+      );
       final response = await http.get(
-        Uri.parse('$_baseUrl/chat/conversations/$conversationId/messages'),
+        uri,
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -989,17 +1039,35 @@ class ChatService {
       if (response.statusCode == 200) {
         final Map<String, dynamic> data = jsonDecode(response.body);
         if (data['success'] == true) {
-          final messagesData = data['data'] as List; // Get from 'data' key
-          final messages = messagesData.map((item) => Message.fromJson(item)).toList();
+          final messagesData = data['data'] as List? ?? const [];
+          final messages = messagesData
+              .whereType<Map>()
+              .map((item) => Message.fromJson(Map<String, dynamic>.from(item)))
+              .toList();
 
-          // Clear existing messages for this conversation
-          _messages.removeWhere((msg) => msg.conversationId == conversationId);
+          if (page == 1) {
+            // Clear existing messages for this conversation on fresh page-1 load
+            _messages.removeWhere((msg) => msg.conversationId == conversationId);
+          }
 
-          // Add new messages
-          _messages.addAll(messages);
+          final existingIds = _messages.map((m) => m.id).toSet();
+          for (final msg in messages) {
+            if (!existingIds.contains(msg.id)) {
+              _messages.add(msg);
+              existingIds.add(msg.id);
+            }
+          }
           _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
           _messagesController.add(List.unmodifiable(_messages));
+
+          final pagination = data['pagination'];
+          if (pagination is Map && pagination['pages'] != null) {
+            final totalPages =
+                int.tryParse(pagination['pages'].toString()) ?? 1;
+            return page < totalPages;
+          }
+          return messages.length >= limit;
         } else {
           throw Exception(data['message'] ?? 'Failed to fetch messages');
         }
@@ -1008,6 +1076,7 @@ class ChatService {
       }
     } catch (e) {
       _errorController.add('Failed to load messages: $e');
+      return false;
     }
   }
 
@@ -1421,7 +1490,10 @@ class ChatService {
 
         // Update conversation if needed
         if (serverData is Map && serverData['conversationId'] != null) {
-          _updateConversation(serverData.cast<String, dynamic>());
+          _updateConversation(
+            Map<String, dynamic>.from(serverData),
+            incrementUnread: false,
+          );
         }
 
         print('✅ Local message updated with server ID: ${_messages[index].id}');
@@ -1434,23 +1506,42 @@ class ChatService {
     }
   }
 
-  void _updateConversation(Map<String, dynamic> data) {
+  void _updateConversation(
+    Map<String, dynamic> data, {
+    bool incrementUnread = true,
+  }) {
     try {
-      final conversationId = data['conversationId'];
-      if (conversationId == null) return;
+      final conversationId = data['conversationId']?.toString();
+      if (conversationId == null || conversationId.isEmpty) return;
+
+      final lm = data['lastMessage'] is Map
+          ? Map<String, dynamic>.from(data['lastMessage'] as Map)
+          : data;
+      final text = lm['text'] ?? lm['content'];
+      final rawSender = lm['senderId'];
+      final senderId = rawSender is Map
+          ? (rawSender['_id'] ?? rawSender['id'])?.toString()
+          : rawSender?.toString();
+      final senderName = lm['senderName']?.toString();
+      final tsRaw =
+          (lm['timestamp'] ?? data['updatedAt'] ?? data['timestamp'])?.toString();
+      final parsedTs = DateTime.tryParse(tsRaw ?? '') ?? DateTime.now();
 
       final index = _conversations.indexWhere((conv) => conv.id == conversationId);
 
       if (index != -1) {
         // Update existing conversation
         _conversations[index].lastMessage = {
-          'text': data['text'],
-          'senderId': data['senderId'],
-          'senderName': data['senderName'],
-          'timestamp': data['timestamp'],
+          'text': text,
+          'type': lm['type'],
+          'senderId': senderId,
+          'senderName': senderName,
+          'timestamp': tsRaw ?? parsedTs.toIso8601String(),
         };
-        _conversations[index].updatedAt = DateTime.parse(data['timestamp']);
-        _conversations[index].unreadCount += 1;
+        _conversations[index].updatedAt = parsedTs;
+        if (incrementUnread && senderId != null && senderId != currentUserId) {
+          _conversations[index].unreadCount += 1;
+        }
         _conversations[index].messageCount += 1;
 
         // Move to top
@@ -1458,21 +1549,26 @@ class ChatService {
         _conversations.insert(0, conversation);
       } else {
         // Create new conversation entry
+        final fromOther = senderId != null && senderId != currentUserId;
         final conversation = Conversation(
           id: conversationId,
-          name: data['senderName'] ?? 'New Chat',
+          name: senderName ?? 'New Chat',
           type: 'direct',
-          participants: [data['senderId'], currentUserId],
+          participants: [
+            if (senderId != null) senderId,
+            if (currentUserId.isNotEmpty) currentUserId,
+          ],
           lastMessage: {
-            'text': data['text'],
-            'senderId': data['senderId'],
-            'senderName': data['senderName'],
-            'timestamp': data['timestamp'],
+            'text': text,
+            'type': lm['type'],
+            'senderId': senderId,
+            'senderName': senderName,
+            'timestamp': tsRaw ?? parsedTs.toIso8601String(),
           },
           messageCount: 1,
-          unreadCount: 1,
-          updatedAt: DateTime.parse(data['timestamp']),
-          createdAt: DateTime.parse(data['timestamp']),
+          unreadCount: (incrementUnread && fromOther) ? 1 : 0,
+          updatedAt: parsedTs,
+          createdAt: parsedTs,
         );
         _conversations.insert(0, conversation);
       }
