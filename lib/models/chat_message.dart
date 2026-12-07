@@ -116,65 +116,83 @@ class Message {
   // 🔁 From JSON
   // ======================
 
-  factory Message.fromJson(Map<String, dynamic> json) {
+  factory Message.fromJson(Map<dynamic, dynamic> raw) {
+    final json = Map<String, dynamic>.from(raw);
     final id =
-    (json['_id'] ?? json['id'] ?? DateTime.now().millisecondsSinceEpoch)
-        .toString();
+        (json['_id'] ?? json['id'] ?? DateTime.now().millisecondsSinceEpoch)
+            .toString();
 
-    final senderId = json['sender'] is Map
-        ? json['sender']['_id']?.toString() ?? ''
-        : (json['senderId'] ?? json['sender'] ?? '').toString();
+    final rawSender = json['sender'];
+    final senderId = rawSender is Map
+        ? (rawSender['_id'] ?? rawSender['id'] ?? '').toString()
+        : (json['senderId'] ?? rawSender ?? '').toString();
 
-    final toUserId = (json['to'] ?? json['toUserId'] ?? '').toString();
+    final rawTo = json['to'] ?? json['toUserId'];
+    final toUserId = rawTo is Map
+        ? (rawTo['_id'] ?? rawTo['id'] ?? '').toString()
+        : (rawTo ?? '').toString();
 
     DateTime timestamp;
     if (json['timestamp'] is String) {
-      timestamp = DateTime.parse(json['timestamp']);
-    } else if (json['timestamp'] != null) {
+      timestamp = DateTime.tryParse(json['timestamp']) ?? DateTime.now();
+    } else if (json['timestamp'] is int) {
       timestamp = DateTime.fromMillisecondsSinceEpoch(json['timestamp']);
     } else if (json['createdAt'] is String) {
-      timestamp = DateTime.parse(json['createdAt']);
+      timestamp = DateTime.tryParse(json['createdAt']) ?? DateTime.now();
     } else {
       timestamp = DateTime.now();
     }
 
     String senderName = '';
-    if (json['senderName'] != null) {
-      senderName = json['senderName'];
-    } else if (json['sender'] is Map) {
-      final first = json['sender']['firstName'] ?? '';
-      final last = json['sender']['lastName'] ?? '';
+    if (json['senderName'] != null && json['senderName'].toString().isNotEmpty) {
+      senderName = json['senderName'].toString();
+    } else if (rawSender is Map) {
+      final first = rawSender['firstName']?.toString() ?? '';
+      final last = rawSender['lastName']?.toString() ?? '';
       senderName = '$first $last'.trim();
+    }
+
+    final senderRole = (json['senderRole'] ??
+            (rawSender is Map ? rawSender['role'] : null) ??
+            '')
+        .toString();
+
+    final senderAvatar = (json['senderAvatar'] ??
+            (rawSender is Map ? rawSender['profilePicture'] : null) ??
+            '/default-avatar.png')
+        .toString();
+
+    final attachment = json['attachment'] is Map
+        ? Map<String, dynamic>.from(json['attachment'] as Map)
+        : null;
+
+    DateTime? parseOptDate(dynamic val) {
+      if (val is DateTime) return val;
+      if (val is String && val.isNotEmpty) return DateTime.tryParse(val);
+      return null;
     }
 
     return Message(
       id: id,
       senderId: senderId,
       senderName: senderName,
-      senderRole: json['senderRole'] ??
-          (json['sender'] is Map ? json['sender']['role'] : ''),
-      senderAvatar: json['senderAvatar'] ??
-          (json['sender'] is Map
-              ? json['sender']['profilePicture']
-              : '/default-avatar.png'),
+      senderRole: senderRole,
+      senderAvatar: senderAvatar,
       toUserId: toUserId,
-      text: json['text'] ?? '',
+      text: (json['text'] ?? '').toString(),
       timestamp: timestamp,
-      status: json['status'] ?? 'received',
-      messageType: json['messageType'] ?? 'text',
-      attachment: json['attachment'],
-      deliveredAt: json['deliveredAt'] != null
-          ? DateTime.parse(json['deliveredAt'])
-          : null,
-      readAt:
-      json['readAt'] != null ? DateTime.parse(json['readAt']) : null,
+      status: (json['status'] ?? 'received').toString(),
+      messageType: (json['messageType'] ?? 'text').toString(),
+      attachment: attachment,
+      deliveredAt: parseOptDate(json['deliveredAt']),
+      readAt: parseOptDate(json['readAt']),
       conversationId: json['conversationId']?.toString(),
       metadata: json['metadata'] is Map
-          ? Map<String, dynamic>.from(json['metadata'])
+          ? Map<String, dynamic>.from(json['metadata'] as Map)
           : null,
-      uploadTaskId: json['uploadTaskId'],
+      uploadTaskId: json['uploadTaskId']?.toString(),
       uploadProgress: (json['uploadProgress'] as num?)?.toDouble(),
-      localImagePath: json['localImagePath'],
+      localImagePath: json['localImagePath']?.toString(),
     );
   }
 
