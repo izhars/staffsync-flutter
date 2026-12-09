@@ -244,7 +244,7 @@ class AssistantEngine {
       'request comp off',
       'request combo off',
     ])) {
-      return _startComboOffFlow(lower);
+      return await _startComboOffFlow(lower);
     }
 
     // Guided Apply Leave
@@ -901,8 +901,32 @@ class AssistantEngine {
     }
   }
 
-  AssistantMessage _startComboOffFlow(String lower) {
+  Future<bool> _isSiteEmployee() async {
+    try {
+      final empId = await _authService.getEmployeeId();
+      return (empId ?? '').trim().toUpperCase().startsWith('SCAIPLS');
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<AssistantMessage> _startComboOffFlow(String lower) async {
     _resetFlow();
+    if (await _isSiteEmployee()) {
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text:
+            'Site employees (SCAIPLS) are not eligible for Combo-Off. '
+            'Please apply through regular Leave Management using your Casual leave balance.',
+        navTarget: AssistantNavTarget.leave,
+        navLabel: 'Open Leave Screen',
+        chips: const [
+          AssistantChip(label: 'Apply Casual Leave', query: 'apply casual leave'),
+          AssistantChip(label: 'Leave Balance', query: 'my leave balance'),
+        ],
+      );
+    }
     _activeFlow = _FlowType.applyComboOff;
     final parsed = AssistantDateParser.parse(lower, preferPast: true);
     if (parsed?.date != null) {
@@ -1021,8 +1045,9 @@ class AssistantEngine {
       );
     }
 
+    final siteEmployee = await _isSiteEmployee();
     _draftCasualBalance = _extractLeaveDays(bal, 'casual');
-    _draftComboBalance = _extractLeaveDays(bal, 'combo');
+    _draftComboBalance = siteEmployee ? 0 : _extractLeaveDays(bal, 'combo');
 
     if (_draftCasualBalance <= 0 && _draftComboBalance < 1) {
       return AssistantMessage(

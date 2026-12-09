@@ -112,6 +112,7 @@ class _LeavesScreenState extends State<LeavesScreen>
   late TabController _tabController;
   int _selectedTab = 0;
   String? _userRole;
+  bool _isSiteEmployee = false;
 
   // ── Probation state ──
   bool _isProbationCompleted = false;
@@ -183,6 +184,11 @@ class _LeavesScreenState extends State<LeavesScreen>
       }
       setState(() {
         _userRole = userMap['role'] ?? 'employee';
+        _isSiteEmployee = (userMap['employeeId'] ?? '')
+            .toString()
+            .trim()
+            .toUpperCase()
+            .startsWith('SCAIPLS');
         _isProbationCompleted = userMap['isProbationCompleted'] == true;
         _probationEndDate = probationEnd;
         _isLoading = false;
@@ -1662,7 +1668,10 @@ class _LeavesScreenState extends State<LeavesScreen>
                                 ),
                               ],
                             ),
-                            items: kSupportedLeaveTypes.map((type) {
+                            items: (_isSiteEmployee
+                                    ? const ['casual']
+                                    : kSupportedLeaveTypes)
+                                .map((type) {
                               final (color, bg, border) =
                               _leaveTypeStyle(type);
                               return DropdownMenuItem(

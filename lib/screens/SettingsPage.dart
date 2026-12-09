@@ -23,6 +23,7 @@ import 'face/face_enrollment_screen.dart';
 import 'face/face_test_menu_screen.dart';
 import 'face/hr_face_bypass_screen.dart';
 import 'onboarding_screen.dart';
+import 'resignation_screen.dart';
 import 'payroll_screen.dart';
 import 'policy_screen.dart';
 import 'profile_screen.dart';
@@ -321,6 +322,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _openPolicies() => _push(const PolicyScreen());
 
+  void _openResignation() => _push(const ResignationScreen());
+
   void _openFaceTestMenu() => _push(const FaceTestMenuScreen());
 
   void _openHrFaceBypass() => _push(const HrFaceBypassScreen());
@@ -575,6 +578,15 @@ class _SettingsPageState extends State<SettingsPage> {
                         title: 'Company Policies',
                         subtitle: 'Employee handbook and HR policies',
                         onTap: _openPolicies,
+                      ),
+                      _divider(),
+                      _buildNavTile(
+                        icon: Icons.exit_to_app_rounded,
+                        iconBg: const Color(0xFFFEF2F2),
+                        iconColor: const Color(0xFFDC2626),
+                        title: 'Resignation & Exit',
+                        subtitle: 'Submit resignation, track notice period & clearances',
+                        onTap: _openResignation,
                       ),
                     ],
                   ),

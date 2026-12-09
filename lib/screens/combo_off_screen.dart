@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../component/combo_off_card.dart';
 import '../models/combo_off.dart';
+import '../services/auth_service.dart';
 import '../services/combo_services.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
@@ -79,6 +80,7 @@ class _ComboOffScreenState extends State<ComboOffScreen> {
   final ComboApi _comboApi = ComboApi();
   List<ComboOff> comboOffs = [];
   bool isLoading = true;
+  bool _isSiteEmployee = false;
   String? errorMessage;
 
   final TextEditingController _reasonController = TextEditingController();
@@ -87,7 +89,19 @@ class _ComboOffScreenState extends State<ComboOffScreen> {
   @override
   void initState() {
     super.initState();
+    _loadEmployeeType();
     fetchComboOffs();
+  }
+
+  Future<void> _loadEmployeeType() async {
+    try {
+      final empId = await AuthService().getEmployeeId();
+      if (!mounted) return;
+      setState(() {
+        _isSiteEmployee =
+            (empId ?? '').trim().toUpperCase().startsWith('SCAIPLS');
+      });
+    } catch (_) {}
   }
 
   @override
@@ -729,6 +743,41 @@ class _ComboOffScreenState extends State<ComboOffScreen> {
         body: Column(
           children: [
             _buildHeader(),
+            if (_isSiteEmployee)
+              Container(
+                margin: const EdgeInsets.fromLTRB(
+                  ComboDesign.md,
+                  ComboDesign.sm,
+                  ComboDesign.md,
+                  0,
+                ),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(ComboDesign.radiusMd),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xFFD97706),
+                      size: 18,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Site employees (SCAIPLS) are not eligible for Combo-Off. Please use regular Leave Management for leave requests.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(
               child: isLoading
                   ? const Center(
@@ -786,7 +835,7 @@ class _ComboOffScreenState extends State<ComboOffScreen> {
             ),
           ],
         ),
-        floatingActionButton: _buildFab(),
+        floatingActionButton: _isSiteEmployee ? null : _buildFab(),
       ),
     );
   }
