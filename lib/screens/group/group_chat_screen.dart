@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../models/Group.dart';
 import '../../models/chat_message.dart';
 import '../../services/group_chat_service.dart';
+import '../../services/notification_service.dart';
 import 'group_profile_screen.dart';
 
 // ===================== DESIGN TOKENS (from dashboard) =====================
@@ -82,6 +83,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   @override
   void initState() {
     super.initState();
+    ActiveChatTracker.setActive(conversationId: widget.group.id);
     _chatService = GroupChatService();
     _initChat();
   }
@@ -441,7 +443,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                       fontSize: 13.5,
                       fontWeight: FontWeight.w500,
                     ),
+                    filled: false,
+                    fillColor: Colors.transparent,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
                     contentPadding:
                     EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   ),
@@ -522,6 +529,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   @override
   void dispose() {
+    ActiveChatTracker.clear();
     // 1. Cancel timers
     _typingTimer?.cancel();
     _typingTimer = null;

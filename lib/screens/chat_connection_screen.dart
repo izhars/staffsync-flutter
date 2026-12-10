@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../services/chat_service.dart';
+import '../../services/notification_service.dart';
 import '../../models/user.dart';
 import '../models/chat_message.dart';
 
@@ -66,6 +67,10 @@ class _ChatScreenState extends State<ChatScreen>
   @override
   void initState() {
     super.initState();
+    ActiveChatTracker.setActive(
+      conversationId: widget.conversationId,
+      peerUserId: widget.otherUser.id,
+    );
     WidgetsBinding.instance.addObserver(this);
     _isOtherUserOnline = widget.chatService.isUserOnline(widget.otherUser.id);
 
@@ -1005,7 +1010,12 @@ class _ChatScreenState extends State<ChatScreen>
                           hintText: 'Message...',
                           hintStyle: TextStyle(
                               color: _textSecondary, fontSize: 15),
+                          filled: false,
+                          fillColor: Colors.transparent,
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
                           contentPadding: EdgeInsets.symmetric(
                               horizontal: 18, vertical: 12),
                           isDense: true,
@@ -1523,6 +1533,7 @@ class _ChatScreenState extends State<ChatScreen>
 
   @override
   void dispose() {
+    ActiveChatTracker.clear();
     WidgetsBinding.instance.removeObserver(this);
     _statusTimer?.cancel();
     _typingAnimationController.dispose();

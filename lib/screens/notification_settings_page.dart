@@ -78,6 +78,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     'leave': _CategoryMeta('Leave', CupertinoIcons.calendar_today, Color(0xFFFB8C00)),
     'payroll': _CategoryMeta('Payroll', CupertinoIcons.money_dollar, Color(0xFF8E24AA)),
     'announcements': _CategoryMeta('Announcements', CupertinoIcons.speaker_2, Color(0xFFAB47BC)),
+    'polls': _CategoryMeta('Polls & Surveys', CupertinoIcons.chart_bar, Color(0xFF0EA5E9)),
     'tasks': _CategoryMeta('Tasks', CupertinoIcons.check_mark_circled, Color(0xFF00897B)),
     'expenses': _CategoryMeta('Expenses', CupertinoIcons.creditcard, Color(0xFFE53935)),
     'assets': _CategoryMeta('Assets', CupertinoIcons.device_laptop, Color(0xFF3949AB)),

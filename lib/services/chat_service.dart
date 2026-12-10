@@ -14,6 +14,19 @@ import 'auth_service.dart';
 class ChatService {
   IO.Socket? socket;
   bool _isConnected = false;
+  bool _disposed = false;
+  bool get isDisposed => _disposed;
+
+  void _safeAdd<T>(StreamController<T> ctrl, T value) {
+    if (!_disposed && !ctrl.isClosed) {
+      ctrl.add(value);
+    }
+  }
+
+  void _emitMessages() => _safeAdd(_messagesController, List<Message>.unmodifiable(_messages));
+  void _emitConversations() => _safeAdd(_conversationsController, List<Conversation>.unmodifiable(_conversations));
+  void _emitOnlineStatus() => _safeAdd(_onlineStatusController, Map<String, bool>.unmodifiable(_onlineStatus));
+  void _emitTypingUsers() => _safeAdd(_typingUsersController, Map<String, bool>.unmodifiable(_typingUsers));
   List<Message> _messages = [];
   List<Conversation> _conversations = [];
   final Map<String, bool> _typingUsers = {};
@@ -509,6 +522,7 @@ class ChatService {
   }
 
   Future<void> initSocket() async {
+    if (_disposed) return;
     try {
       if (socket != null) {
         if (_isConnected && socket!.connected) {
@@ -520,7 +534,7 @@ class ChatService {
 
       final token = await AuthService().getToken();
       if (token == null) {
-        _errorController.add('No auth token found. Please login again.');
+        _safeAdd(_errorController, 'No auth token found. Please login again.');
         return;
       }
 
@@ -538,7 +552,7 @@ class ChatService {
       socket!.connect();
 
     } catch (e) {
-      _errorController.add('Failed to connect to chat server: $e');
+      _safeAdd(_errorController, 'Failed to connect to chat server: $e');
       rethrow;
     }
     debugMessageCache();
@@ -550,7 +564,7 @@ class ChatService {
     socket!.onConnect((_) {
       print('✅ Socket connected');
       _isConnected = true;
-      _connectionController.add(true);
+      _safeAdd(_connectionController, true);
       loadConversations();
       updatePresence('online');
 
@@ -572,7 +586,7 @@ class ChatService {
                 _onlineStatus[userId] = isOnline;
               }
             });
-            _onlineStatusController.add(Map.unmodifiable(_onlineStatus));
+            _emitOnlineStatus();
           }
         }
       } catch (e) {
@@ -596,17 +610,17 @@ class ChatService {
       }
     });
     socket!.onConnectError((error) {
-      _errorController.add('Connection error: $error');
+      _safeAdd(_errorController, 'Connection error: $error');
     });
 
     socket!.onDisconnect((reason) {
       _isConnected = false;
-      _connectionController.add(false);
+      _safeAdd(_connectionController, false);
       updatePresence('offline');
     });
 
     socket!.onError((error) {
-      _errorController.add('Socket error: $error');
+      _safeAdd(_errorController, 'Socket error: $error');
     });
 
     // Message events - with null safety
@@ -707,7 +721,7 @@ class ChatService {
             Map<String, dynamic>.from(data['conversation'] as Map),
           );
           _conversations.insert(0, conversation);
-          _conversationsController.add(List.unmodifiable(_conversations));
+          _emitConversations();
         }
       } catch (e) {
       }
@@ -725,7 +739,7 @@ class ChatService {
     // Error events
     socket!.on('error', (data) {
       final errorMessage = data['message']?.toString() ?? 'Unknown error';
-      _errorController.add(errorMessage);
+      _safeAdd(_errorController, errorMessage);
     });
 
     // Connection test events
@@ -770,7 +784,7 @@ class ChatService {
             }
           }
           _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-          _messagesController.add(List.unmodifiable(_messages));
+          _emitMessages();
         }
       }
     } catch (e) {
@@ -802,7 +816,7 @@ class ChatService {
         }
         _conversations = convos;
         _conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-        _conversationsController.add(List.unmodifiable(_conversations));
+        _emitConversations();
         _requestOnlineStatusForConversations();
       }
     } catch (e) {
@@ -886,7 +900,7 @@ class ChatService {
       final idx = _messages.indexWhere((m) => m.id == tempMessageId);
       if (idx != -1 && _messages[idx].status == 'sending') {
         _messages[idx].status = 'error';
-        _messagesController.add(List.unmodifiable(_messages));
+        _emitMessages();
       }
     });
   }
@@ -901,7 +915,7 @@ class ChatService {
     final idx = _messages.indexWhere((m) => m.id == failedMsg.id);
     if (idx != -1) {
       _messages[idx].status = 'sending';
-      _messagesController.add(List.unmodifiable(_messages));
+      _emitMessages();
     }
 
     socket!.emit('send-message', {
@@ -921,7 +935,7 @@ class ChatService {
       final i = _messages.indexWhere((m) => m.id == failedMsg.id);
       if (i != -1 && _messages[i].status == 'sending') {
         _messages[i].status = 'error';
-        _messagesController.add(List.unmodifiable(_messages));
+        _emitMessages();
       }
     });
   }
@@ -1018,7 +1032,7 @@ class ChatService {
     final index = _conversations.indexWhere((conv) => conv.id == conversationId);
     if (index != -1) {
       _conversations[index].unreadCount = 0;
-      _conversationsController.add(List.unmodifiable(_conversations));
+      _emitConversations();
     }
   }
 
@@ -1113,7 +1127,7 @@ class ChatService {
           }
           _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
 
-          _messagesController.add(List.unmodifiable(_messages));
+          _emitMessages();
 
           final pagination = data['pagination'];
           if (pagination is Map && pagination['pages'] != null) {
@@ -1129,7 +1143,7 @@ class ChatService {
         throw Exception('HTTP ${response.statusCode}: ${response.body}');
       }
     } catch (e) {
-      _errorController.add('Failed to load messages: $e');
+      _safeAdd(_errorController, 'Failed to load messages: $e');
       return false;
     }
   }
@@ -1164,7 +1178,7 @@ class ChatService {
         throw Exception('HTTP ${response.statusCode}: ${response.body}');
       }
     } catch (e) {
-      _errorController.add('Failed to fetch users: $e');
+      _safeAdd(_errorController, 'Failed to fetch users: $e');
       return [];
     }
   }
@@ -1199,7 +1213,7 @@ class ChatService {
         throw Exception('HTTP ${response.statusCode}: ${response.body}');
       }
     } catch (e) {
-      _errorController.add('Search failed: $e');
+      _safeAdd(_errorController, 'Search failed: $e');
       return [];
     }
   }
@@ -1228,7 +1242,7 @@ class ChatService {
           final exists = _conversations.any((conv) => conv.id == conversation.id);
           if (!exists) {
             _conversations.insert(0, conversation);
-            _conversationsController.add(List.unmodifiable(_conversations));
+            _emitConversations();
           }
 
           return conversation;
@@ -1239,7 +1253,7 @@ class ChatService {
         throw Exception('HTTP ${response.statusCode}: ${response.body}');
       }
     } catch (e) {
-      _errorController.add('Failed to start conversation: $e');
+      _safeAdd(_errorController, 'Failed to start conversation: $e');
       return null;
     }
   }
@@ -1384,7 +1398,7 @@ class ChatService {
         print('➕ Added new message');
       }
 
-      _messagesController.add(List.unmodifiable(_messages));
+      _emitMessages();
 
       // Mark as read if from other user
       if (!isFromSelf) {
@@ -1397,7 +1411,7 @@ class ChatService {
     } catch (e, stackTrace) {
       print('❌ Error handling incoming message: $e');
       print('Stack trace: $stackTrace');
-      _errorController.add('Failed to process message: $e');
+      _safeAdd(_errorController, 'Failed to process message: $e');
     }
   }
 
@@ -1431,7 +1445,7 @@ class ChatService {
         print('⚠️ Error parsing readAt: $e');
       }
 
-      _messagesController.add(List.unmodifiable(_messages));
+      _emitMessages();
     } else {
       print('⚠️ Message with ID $messageId not found in local cache');
     }
@@ -1466,7 +1480,7 @@ class ChatService {
       _messages[existingIndex] = message;
     }
 
-    _messagesController.add(List.unmodifiable(_messages));
+    _emitMessages();
 
     // Debug: print current message count
     print('📊 Total messages in cache: ${_messages.length}');
@@ -1553,7 +1567,7 @@ class ChatService {
         }
 
         print('✅ Local message updated with server ID: ${_messages[index].id}');
-        _messagesController.add(List.unmodifiable(_messages));
+        _emitMessages();
       } else {
         print('⚠️ Local message with tempId $tempId not found in cache');
       }
@@ -1629,7 +1643,7 @@ class ChatService {
         _conversations.insert(0, conversation);
       }
 
-      _conversationsController.add(List.unmodifiable(_conversations));
+      _emitConversations();
     } catch (e) {
       print('❌ Error updating conversation: $e');
     }
@@ -1637,7 +1651,7 @@ class ChatService {
 
   void _updateOnlineStatus(String userId, bool isOnline) {
     _onlineStatus[userId] = isOnline;
-    _onlineStatusController.add(Map.unmodifiable(_onlineStatus));
+    _emitOnlineStatus();
   }
 
   void _updateTypingUsers(String userId, bool isTyping) {
@@ -1646,19 +1660,19 @@ class ChatService {
     } else {
       _typingUsers.remove(userId);
     }
-    _typingUsersController.add(Map.unmodifiable(_typingUsers));
+    _emitTypingUsers();
   }
 
   // Clear messages
   void clearMessages() {
     _messages.clear();
-    _messagesController.add(List.unmodifiable(_messages));
+    _emitMessages();
   }
 
   // Clear conversations
   void clearConversations() {
     _conversations.clear();
-    _conversationsController.add(List.unmodifiable(_conversations));
+    _emitConversations();
   }
 
   // Check if user is online
@@ -1673,7 +1687,7 @@ class ChatService {
       await initSocket();
     } catch (e) {
       print('❌ Error reconnecting socket: $e');
-      _errorController.add('Failed to reconnect: $e');
+      _safeAdd(_errorController, 'Failed to reconnect: $e');
     }
   }
 
@@ -1684,7 +1698,7 @@ class ChatService {
       updatePresence('offline');
       socket!.disconnect();
       _isConnected = false;
-      _connectionController.add(false);
+      _safeAdd(_connectionController, false);
     }
   }
 
@@ -1707,17 +1721,19 @@ class ChatService {
 
   // Dispose all resources
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     for (final t in _pendingAckTimers.values) {
       t.cancel();
     }
     _pendingAckTimers.clear();
     disconnect();
-    _messagesController.close();
-    _conversationsController.close();
-    _typingUsersController.close();
-    _onlineStatusController.close();
-    _connectionController.close();
-    _errorController.close();
+    if (!_messagesController.isClosed) _messagesController.close();
+    if (!_conversationsController.isClosed) _conversationsController.close();
+    if (!_typingUsersController.isClosed) _typingUsersController.close();
+    if (!_onlineStatusController.isClosed) _onlineStatusController.close();
+    if (!_connectionController.isClosed) _connectionController.close();
+    if (!_errorController.isClosed) _errorController.close();
     print('🗑️ ChatService disposed');
   }
 }

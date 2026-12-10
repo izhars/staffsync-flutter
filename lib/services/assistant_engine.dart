@@ -103,7 +103,7 @@ class AssistantMessage {
 
 enum _FlowType { none, applyLeave, applyComboOff, raiseTicket }
 
-enum _LeaveStep { type, startDate, endDate, reason }
+enum _LeaveStep { type, startDate, endDate, duration, reason }
 
 enum _ComboOffStep { date, reason }
 
@@ -137,6 +137,9 @@ class AssistantEngine {
   String? _draftLeaveType;
   DateTime? _draftLeaveStart;
   DateTime? _draftLeaveEnd;
+  String _draftLeaveDuration = 'full';
+  String? _draftHalfDayType;
+  bool _punchedInToday = false;
   double _draftCasualBalance = 0;
   double _draftComboBalance = 0;
   DateTime? _draftComboDate;
@@ -151,6 +154,8 @@ class AssistantEngine {
     AssistantChip(label: "Today's Attendance", query: "today's attendance"),
     AssistantChip(label: 'Leave Balance', query: 'my leave balance'),
     AssistantChip(label: 'Apply Leave', query: 'apply leave'),
+    AssistantChip(label: 'Comp-Offs', query: 'my comp off'),
+    AssistantChip(label: 'Apply Comp-Off', query: 'apply comp off'),
     AssistantChip(label: 'My Shift', query: 'my shift'),
     AssistantChip(label: 'Next Holiday', query: 'upcoming holidays'),
     AssistantChip(label: 'Latest Payslip', query: 'latest payslip'),
@@ -179,6 +184,9 @@ class AssistantEngine {
     _draftLeaveType = null;
     _draftLeaveStart = null;
     _draftLeaveEnd = null;
+    _draftLeaveDuration = 'full';
+    _draftHalfDayType = null;
+    _punchedInToday = false;
     _draftCasualBalance = 0;
     _draftComboBalance = 0;
     _draftComboDate = null;
@@ -240,9 +248,19 @@ class AssistantEngine {
     if (_matchesAny(lower, [
       'apply comp off',
       'apply comp-off',
+      'apply comp of',
       'apply combo off',
+      'apply combo-off',
+      'apply combo of',
+      'apply for comp off',
+      'apply for combo off',
       'request comp off',
+      'request comp of',
       'request combo off',
+      'claim comp off',
+      'claim combo off',
+      'apply compoff',
+      'apply combooff',
     ])) {
       return await _startComboOffFlow(lower);
     }
@@ -314,7 +332,17 @@ class AssistantEngine {
     }
 
     // Comp-Off
-    if (_matchesAny(lower, ['comp off', 'comp-off', 'combo off', 'combooff'])) {
+    if (_matchesAny(lower, [
+      'comp off',
+      'comp-off',
+      'comp of',
+      'combo off',
+      'combo-off',
+      'combo of',
+      'combooff',
+      'compoff',
+      'compensatory off',
+    ])) {
       return _handleMyComboOffs();
     }
 
@@ -858,6 +886,21 @@ class AssistantEngine {
   }
 
   Future<AssistantMessage> _handleMyComboOffs() async {
+    if (await _isSiteEmployee()) {
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text:
+            'Site employees (SCAIPLS) are not eligible for Combo-Off / Comp-Off. '
+            'Please use regular Leave Management with your Casual leave balance.',
+        navTarget: AssistantNavTarget.leave,
+        navLabel: 'Open Leave Screen',
+        chips: const [
+          AssistantChip(label: 'Leave Balance', query: 'my leave balance'),
+          AssistantChip(label: 'Apply Casual Leave', query: 'apply casual leave'),
+        ],
+      );
+    }
     try {
       final list = await _comboApi.getMyComboOffs();
       if (list.isEmpty) {
@@ -1029,12 +1072,36 @@ class AssistantEngine {
   String _formatBalanceNum(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
+  bool _isSameCalendarDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<bool> _checkPunchedInToday() async {
+    try {
+      final data = await _attendanceService.fetchTodayAttendance();
+      final att = (data['attendance'] ?? data['data'] ?? data) as Map<String, dynamic>?;
+      if (att == null) return false;
+      final checkIn = att['checkIn'];
+      if (checkIn is Map && checkIn['time'] != null && checkIn['time'].toString().isNotEmpty) {
+        return true;
+      }
+      if (data['hasCheckedIn'] == true) return true;
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<AssistantMessage> _startLeaveFlow(String lower) async {
     _resetFlow();
 
     Map<String, dynamic> bal = {};
     try {
-      bal = await _leavesService.getLeaveBalance();
+      final results = await Future.wait([
+        _leavesService.getLeaveBalance(),
+        _checkPunchedInToday(),
+      ]);
+      bal = results[0] as Map<String, dynamic>;
+      _punchedInToday = results[1] as bool;
     } catch (e) {
       return AssistantMessage(
         id: _nextId(),
@@ -1178,6 +1245,40 @@ class AssistantEngine {
       );
     }
 
+    if (_punchedInToday && _isSameCalendarDay(_draftLeaveStart!, DateTime.now())) {
+      if (_draftLeaveType == 'combo') {
+        _leaveStep = _LeaveStep.startDate;
+        _draftLeaveStart = null;
+        return AssistantMessage(
+          id: _nextId(),
+          isUser: false,
+          text:
+              'You have already punched in today, so only Second Half Casual leave is allowed today (Combo leave cannot be half-day). Please pick a future date or switch to Casual leave.',
+          chips: const [
+            AssistantChip(label: 'Tomorrow', query: 'tomorrow'),
+            AssistantChip(label: 'Cancel', query: 'cancel'),
+          ],
+        );
+      }
+      _draftLeaveEnd = _draftLeaveStart;
+      _draftLeaveDuration = 'half';
+      _draftHalfDayType = 'second_half';
+      _leaveStep = _LeaveStep.reason;
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text:
+            'You have already punched in today, so only Second Half leave (0.5 day) is allowed for today (${DateFormat('dd MMM yyyy').format(_draftLeaveStart!)}). '
+            'Please enter the reason:',
+        chips: const [
+          AssistantChip(label: 'Personal work', query: 'Personal work'),
+          AssistantChip(label: 'Not feeling well', query: 'Not feeling well'),
+          AssistantChip(label: 'Family commitment', query: 'Family commitment'),
+          AssistantChip(label: 'Cancel', query: 'cancel'),
+        ],
+      );
+    }
+
     _leaveStep = _LeaveStep.endDate;
     return AssistantMessage(
       id: _nextId(),
@@ -1286,7 +1387,74 @@ class AssistantEngine {
           );
         }
         _draftLeaveStart = parsed!.date;
-        _leaveStep = _LeaveStep.endDate;
+        if (_punchedInToday && _isSameCalendarDay(_draftLeaveStart!, DateTime.now())) {
+          if (_draftLeaveType == 'combo') {
+            _leaveStep = _LeaveStep.startDate;
+            _draftLeaveStart = null;
+            return AssistantMessage(
+              id: _nextId(),
+              isUser: false,
+              text:
+                  'You have already punched in today, so only Second Half Casual leave is allowed today (Combo leave cannot be half-day). Please pick a future date or switch to Casual leave.',
+              chips: const [
+                AssistantChip(label: 'Tomorrow', query: 'tomorrow'),
+                AssistantChip(label: 'Cancel', query: 'cancel'),
+              ],
+            );
+          }
+          _draftLeaveEnd = _draftLeaveStart;
+          _draftLeaveDuration = 'half';
+          _draftHalfDayType = 'second_half';
+          _leaveStep = _LeaveStep.reason;
+          return AssistantMessage(
+            id: _nextId(),
+            isUser: false,
+            text:
+                'You have already punched in today, so only Second Half leave (0.5 day) is allowed for today (${DateFormat('dd MMM yyyy').format(_draftLeaveStart!)}). '
+                'Please enter the reason:',
+            chips: const [
+              AssistantChip(label: 'Personal work', query: 'Personal work'),
+              AssistantChip(label: 'Not feeling well', query: 'Not feeling well'),
+              AssistantChip(label: 'Family commitment', query: 'Family commitment'),
+              AssistantChip(label: 'Cancel', query: 'cancel'),
+            ],
+          );
+        }
+        if (_punchedInToday && _isSameCalendarDay(_draftLeaveStart!, DateTime.now())) {
+      if (_draftLeaveType == 'combo') {
+        _leaveStep = _LeaveStep.startDate;
+        _draftLeaveStart = null;
+        return AssistantMessage(
+          id: _nextId(),
+          isUser: false,
+          text:
+              'You have already punched in today, so only Second Half Casual leave is allowed today (Combo leave cannot be half-day). Please pick a future date or switch to Casual leave.',
+          chips: const [
+            AssistantChip(label: 'Tomorrow', query: 'tomorrow'),
+            AssistantChip(label: 'Cancel', query: 'cancel'),
+          ],
+        );
+      }
+      _draftLeaveEnd = _draftLeaveStart;
+      _draftLeaveDuration = 'half';
+      _draftHalfDayType = 'second_half';
+      _leaveStep = _LeaveStep.reason;
+      return AssistantMessage(
+        id: _nextId(),
+        isUser: false,
+        text:
+            'You have already punched in today, so only Second Half leave (0.5 day) is allowed for today (${DateFormat('dd MMM yyyy').format(_draftLeaveStart!)}). '
+            'Please enter the reason:',
+        chips: const [
+          AssistantChip(label: 'Personal work', query: 'Personal work'),
+          AssistantChip(label: 'Not feeling well', query: 'Not feeling well'),
+          AssistantChip(label: 'Family commitment', query: 'Family commitment'),
+          AssistantChip(label: 'Cancel', query: 'cancel'),
+        ],
+      );
+    }
+
+    _leaveStep = _LeaveStep.endDate;
         return AssistantMessage(
           id: _nextId(),
           isUser: false,
@@ -1339,11 +1507,105 @@ class AssistantEngine {
             ],
           );
         }
+
+        if (_isSameCalendarDay(_draftLeaveStart!, _draftLeaveEnd!) && _draftLeaveType != 'combo') {
+          if (_punchedInToday && _isSameCalendarDay(_draftLeaveStart!, DateTime.now())) {
+            _draftLeaveDuration = 'half';
+            _draftHalfDayType = 'second_half';
+            _leaveStep = _LeaveStep.reason;
+            return AssistantMessage(
+              id: _nextId(),
+              isUser: false,
+              text:
+                  'You have already punched in today, so only Second Half leave (0.5 day) is allowed. Please enter the reason:',
+              chips: const [
+                AssistantChip(label: 'Personal work', query: 'Personal work'),
+                AssistantChip(label: 'Not feeling well', query: 'Not feeling well'),
+                AssistantChip(label: 'Family commitment', query: 'Family commitment'),
+                AssistantChip(label: 'Cancel', query: 'cancel'),
+              ],
+            );
+          }
+          _leaveStep = _LeaveStep.duration;
+          return AssistantMessage(
+            id: _nextId(),
+            isUser: false,
+            text: 'Which duration would you like for ${DateFormat('dd MMM yyyy').format(_draftLeaveStart!)}?',
+            chips: const [
+              AssistantChip(label: 'Full Day', query: 'full day'),
+              AssistantChip(label: 'First Half', query: 'first half'),
+              AssistantChip(label: 'Second Half', query: 'second half'),
+              AssistantChip(label: 'Cancel', query: 'cancel'),
+            ],
+          );
+        }
+
+        _draftLeaveDuration = 'full';
+        _draftHalfDayType = null;
         _leaveStep = _LeaveStep.reason;
         return AssistantMessage(
           id: _nextId(),
           isUser: false,
           text: 'Please enter the reason for your leave ($requestedDays day(s)):',
+          chips: const [
+            AssistantChip(label: 'Personal work', query: 'Personal work'),
+            AssistantChip(label: 'Not feeling well', query: 'Not feeling well'),
+            AssistantChip(label: 'Family commitment', query: 'Family commitment'),
+            AssistantChip(label: 'Cancel', query: 'cancel'),
+          ],
+        );
+
+      case _LeaveStep.duration:
+        final isToday = _isSameCalendarDay(_draftLeaveStart!, DateTime.now());
+        if (lower.contains('second') || lower.contains('2nd')) {
+          _draftLeaveDuration = 'half';
+          _draftHalfDayType = 'second_half';
+        } else if (lower.contains('first') || lower.contains('1st')) {
+          if (isToday && _punchedInToday) {
+            return AssistantMessage(
+              id: _nextId(),
+              isUser: false,
+              text: 'You already punched in today. First Half leave is not allowed — please select Second Half.',
+              chips: const [
+                AssistantChip(label: 'Second Half', query: 'second half'),
+                AssistantChip(label: 'Cancel', query: 'cancel'),
+              ],
+            );
+          }
+          _draftLeaveDuration = 'half';
+          _draftHalfDayType = 'first_half';
+        } else if (lower.contains('full')) {
+          if (isToday && _punchedInToday) {
+            return AssistantMessage(
+              id: _nextId(),
+              isUser: false,
+              text: 'You already punched in today. Full Day leave is not allowed — please select Second Half.',
+              chips: const [
+                AssistantChip(label: 'Second Half', query: 'second half'),
+                AssistantChip(label: 'Cancel', query: 'cancel'),
+              ],
+            );
+          }
+          _draftLeaveDuration = 'full';
+          _draftHalfDayType = null;
+        } else {
+          return AssistantMessage(
+            id: _nextId(),
+            isUser: false,
+            text: 'Please choose Full Day, First Half, or Second Half.',
+            chips: const [
+              AssistantChip(label: 'Full Day', query: 'full day'),
+              AssistantChip(label: 'First Half', query: 'first half'),
+              AssistantChip(label: 'Second Half', query: 'second half'),
+              AssistantChip(label: 'Cancel', query: 'cancel'),
+            ],
+          );
+        }
+        _leaveStep = _LeaveStep.reason;
+        return AssistantMessage(
+          id: _nextId(),
+          isUser: false,
+          text: 'Please enter the reason for your leave:',
           chips: const [
             AssistantChip(label: 'Personal work', query: 'Personal work'),
             AssistantChip(label: 'Not feeling well', query: 'Not feeling well'),
@@ -1364,8 +1626,14 @@ class AssistantEngine {
         final startApi = DateFormat('yyyy-MM-dd').format(_draftLeaveStart!);
         final endApi = DateFormat('yyyy-MM-dd').format(_draftLeaveEnd!);
         final leaveType = _draftLeaveType!;
+        final leaveDuration = _draftLeaveDuration;
+        final halfDayType = _draftHalfDayType;
+        final durationLabel = leaveDuration == 'half'
+            ? (halfDayType == 'first_half' ? 'First Half (0.5 day)' : 'Second Half (0.5 day)')
+            : 'Full Day';
         final details = [
           AssistantMetric(label: 'Type', value: _titleCase(leaveType)),
+          AssistantMetric(label: 'Duration', value: durationLabel),
           AssistantMetric(
             label: 'From',
             value: DateFormat('dd MMM yyyy').format(_draftLeaveStart!),
@@ -1376,6 +1644,16 @@ class AssistantEngine {
           ),
           AssistantMetric(label: 'Reason', value: reason),
         ];
+        final payload = <String, dynamic>{
+          'leaveType': leaveType,
+          'startDate': startApi,
+          'endDate': endApi,
+          'reason': reason,
+          'leaveDuration': leaveDuration,
+        };
+        if (leaveDuration == 'half' && halfDayType != null) {
+          payload['halfDayType'] = halfDayType;
+        }
         _resetFlow();
 
         return AssistantMessage(
@@ -1386,13 +1664,7 @@ class AssistantEngine {
             type: AssistantPendingActionType.applyLeave,
             title: 'Confirm Leave Request',
             details: details,
-            payload: {
-              'leaveType': leaveType,
-              'startDate': startApi,
-              'endDate': endApi,
-              'reason': reason,
-              'leaveDuration': 'full',
-            },
+            payload: payload,
           ),
         );
     }

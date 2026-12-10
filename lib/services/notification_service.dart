@@ -1096,6 +1096,36 @@ Future<void> firebaseBackgroundMessageHandler(RemoteMessage message) async {
 // MAIN NOTIFICATION SERVICE
 // ------------------------------------------------------------------
 
+class ActiveChatTracker {
+  static String? activeConversationId;
+  static String? activePeerUserId;
+
+  static void setActive({String? conversationId, String? peerUserId}) {
+    activeConversationId = conversationId;
+    activePeerUserId = peerUserId;
+  }
+
+  static void clear() {
+    activeConversationId = null;
+    activePeerUserId = null;
+  }
+
+  static bool shouldSuppress(NotificationData notification) {
+    if (notification.type != NotificationType.message) return false;
+    final payload = notification.payload;
+    final convId = (payload['conversationId'] ?? payload['groupId'] ?? '').toString();
+    final senderId = (payload['senderId'] ?? payload['fromUserId'] ?? payload['sender'] ?? '').toString();
+
+    if (activeConversationId != null && activeConversationId!.isNotEmpty && convId == activeConversationId) {
+      return true;
+    }
+    if (activePeerUserId != null && activePeerUserId!.isNotEmpty && senderId == activePeerUserId) {
+      return true;
+    }
+    return false;
+  }
+}
+
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
@@ -1272,6 +1302,11 @@ class NotificationService {
     if (notification.type == NotificationType.incomingCall) {
       // Route through the navigator so the pending/app-ready gate applies.
       NotificationNavigator.navigateFromNotification(notification.payload);
+      return;
+    }
+
+    if (ActiveChatTracker.shouldSuppress(notification)) {
+      debugPrint('🙈 Suppressing foreground chat notification (chat is open)');
       return;
     }
 

@@ -684,7 +684,12 @@ class _ProjectChatScreenState extends State<ProjectChatScreen> {
                   decoration: const InputDecoration(
                     hintText: 'Type a message to project team...',
                     hintStyle: TextStyle(fontSize: 13, color: ProjectDesign.textMuted),
+                    filled: false,
+                    fillColor: Colors.transparent,
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
                     isDense: true,
                     contentPadding: EdgeInsets.symmetric(vertical: 10),
                   ),

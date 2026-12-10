@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/intl.dart';
 import '../models/leave.dart';
+import '../services/attendance_api.dart';
 import '../services/leave_api.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
@@ -108,11 +109,14 @@ class LeavesScreen extends StatefulWidget {
 class _LeavesScreenState extends State<LeavesScreen>
     with SingleTickerProviderStateMixin {
   final LeavesService _leaveService = LeavesService();
+  final AttendanceService _attendanceService = AttendanceService();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
   late TabController _tabController;
   int _selectedTab = 0;
   String? _userRole;
   bool _isSiteEmployee = false;
+  bool _managerShowMyLeaves = false;
+  bool _punchedInToday = false;
 
   // ── Probation state ──
   bool _isProbationCompleted = false;
@@ -133,6 +137,7 @@ class _LeavesScreenState extends State<LeavesScreen>
   ];
 
   bool get isEmployee => _userRole == 'employee';
+  bool get _showingMyLeaves => isEmployee || _managerShowMyLeaves;
 
   bool get _isOnProbation =>
       !_isProbationCompleted &&
@@ -205,8 +210,22 @@ class _LeavesScreenState extends State<LeavesScreen>
   Future<void> _fetchData() async {
     await Future.wait([
       _fetchLeaves(),
-      if (isEmployee) _fetchLeaveBalance(),
+      _fetchLeaveBalance(),
+      _checkPunchedInToday(),
     ]);
+  }
+
+  Future<void> _checkPunchedInToday() async {
+    try {
+      final data = await _attendanceService.fetchTodayAttendance();
+      final att = (data['attendance'] ?? data['data'] ?? data) as Map<String, dynamic>?;
+      final checkIn = att?['checkIn'];
+      final punched = (checkIn is Map &&
+              checkIn['time'] != null &&
+              checkIn['time'].toString().isNotEmpty) ||
+          data['hasCheckedIn'] == true;
+      if (mounted) setState(() => _punchedInToday = punched);
+    } catch (_) {}
   }
 
   Future<void> _cancelLeave(Leave leave) async {
@@ -286,8 +305,10 @@ class _LeavesScreenState extends State<LeavesScreen>
     setState(() => _isLeavesLoading = true);
     try {
       List<dynamic> leavesData;
-      if (isEmployee) {
-        leavesData = await _leaveService.getMyLeaves();
+      if (_showingMyLeaves) {
+        final tabLabel = _tabs[_selectedTab]['label'].toString().toLowerCase();
+        final status = tabLabel == 'all' ? null : tabLabel;
+        leavesData = await _leaveService.getMyLeaves(status: status);
       } else {
         leavesData = await _leaveService.getPendingLeaves();
       }
@@ -316,7 +337,6 @@ class _LeavesScreenState extends State<LeavesScreen>
   }
 
   Future<void> _fetchLeaveBalance() async {
-    if (!isEmployee) return;
     setState(() => _isBalanceLoading = true);
     try {
       final data = await _leaveService.getLeaveBalance();
@@ -355,20 +375,19 @@ class _LeavesScreenState extends State<LeavesScreen>
             Expanded(
               child: Column(
                 children: [
-                  if (isEmployee) ...[
+                  if (!isEmployee) _buildManagerBanner(),
+                  if (_showingMyLeaves) ...[
                     if (_isOnProbation) _buildProbationBanner(),
                     _buildLeaveBalanceCard(),
                     _buildSegmentedTabs(),
-                  ] else
-                    _buildManagerBanner(),
+                  ],
                   Expanded(child: _buildLeavesList()),
                 ],
               ),
             ),
           ],
         ),
-        floatingActionButton:
-        isEmployee && !_isOnProbation ? _buildFab() : null,
+        floatingActionButton: !_isOnProbation ? _buildFab() : null,
       ),
     );
   }
@@ -746,7 +765,7 @@ class _LeavesScreenState extends State<LeavesScreen>
         LeaveDesign.md,
         LeaveDesign.sm,
       ),
-      padding: const EdgeInsets.all(LeaveDesign.md - 2),
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: LeaveDesign.surface,
         borderRadius: BorderRadius.circular(LeaveDesign.radiusMd),
@@ -755,29 +774,55 @@ class _LeavesScreenState extends State<LeavesScreen>
       ),
       child: Row(
         children: [
-          Container(
-            width: 36,
-            height: 36,
-            decoration: BoxDecoration(
-              color: LeaveDesign.primarySoft,
-              borderRadius: BorderRadius.circular(LeaveDesign.radiusSm - 2),
-              border: Border.all(color: LeaveDesign.primaryLight, width: 1),
-            ),
-            child: const Icon(
-              Icons.supervisor_account_rounded,
-              color: LeaveDesign.primary,
-              size: 18,
+          Expanded(
+            child: GestureDetector(
+              onTap: () {
+                if (_managerShowMyLeaves) {
+                  setState(() => _managerShowMyLeaves = false);
+                  _fetchLeaves();
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: !_managerShowMyLeaves ? LeaveDesign.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(LeaveDesign.radiusSm),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  'Team Approvals',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: !_managerShowMyLeaves ? Colors.white : LeaveDesign.textSecondary,
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: LeaveDesign.sm + 2),
-          const Expanded(
-            child: Text(
-              'Pending Approvals',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: LeaveDesign.textPrimary,
-                letterSpacing: -0.2,
+          Expanded(
+            child: GestureDetector(
+              onTap: () {
+                if (!_managerShowMyLeaves) {
+                  setState(() => _managerShowMyLeaves = true);
+                  _fetchLeaves();
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: _managerShowMyLeaves ? LeaveDesign.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(LeaveDesign.radiusSm),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  'My Leaves',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: _managerShowMyLeaves ? Colors.white : LeaveDesign.textSecondary,
+                  ),
+                ),
               ),
             ),
           ),
@@ -939,7 +984,7 @@ class _LeavesScreenState extends State<LeavesScreen>
   // ===================== LEAVE CARD =====================
 
   Widget _buildLeaveCard(Leave leave) {
-    final isManager = !isEmployee;
+    final isManager = !isEmployee && !_managerShowMyLeaves;
     final (statusColor, statusSoft, statusBorder) = _statusStyle(leave.status);
 
     return Container(
@@ -1479,7 +1524,7 @@ class _LeavesScreenState extends State<LeavesScreen>
                         ),
                       ),
                     ],
-                    if (isEmployee &&
+                    if (_showingMyLeaves &&
                         (leave.status == 'pending' ||
                             leave.status == 'approved')) ...[
                       const SizedBox(height: LeaveDesign.lg),
@@ -1802,9 +1847,35 @@ class _LeavesScreenState extends State<LeavesScreen>
                         // Duration toggle
                         _buildFieldLabel('DURATION'),
                         const SizedBox(height: LeaveDesign.sm),
+                        if (_punchedInToday && startDate == today) ...[
+                          Container(
+                            margin: const EdgeInsets.only(bottom: LeaveDesign.sm),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: LeaveDesign.warningSoft,
+                              borderRadius: BorderRadius.circular(LeaveDesign.radiusSm),
+                              border: Border.all(color: LeaveDesign.warningBorder),
+                            ),
+                            child: const Text(
+                              'You have already punched in today. Only Second Half leave is allowed for today.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: LeaveDesign.warning,
+                              ),
+                            ),
+                          ),
+                        ],
                         _buildDurationSelector(
                           current: leaveDuration,
                           onChanged: (val) {
+                            if (_punchedInToday && startDate == today && val == 'full') {
+                              _showSnackBar(
+                                'You already punched in today. Only Second Half leave is allowed.',
+                                isError: true,
+                              );
+                              return;
+                            }
                             setModalState(() {
                               leaveDuration = val;
                               if (val == 'full') halfDayType = null;
@@ -1818,9 +1889,16 @@ class _LeavesScreenState extends State<LeavesScreen>
                           const SizedBox(height: LeaveDesign.sm),
                           _buildHalfDaySelector(
                             current: halfDayType,
-                            onChanged: (val) => setModalState(
-                                  () => halfDayType = val,
-                            ),
+                            onChanged: (val) {
+                              if (_punchedInToday && startDate == today && val == 'first_half') {
+                                _showSnackBar(
+                                  'You already punched in today. First Half leave is not allowed.',
+                                  isError: true,
+                                );
+                                return;
+                              }
+                              setModalState(() => halfDayType = val);
+                            },
                           ),
                         ],
 
@@ -1846,7 +1924,12 @@ class _LeavesScreenState extends State<LeavesScreen>
                             if (picked != null) {
                               setModalState(() {
                                 startDate = _dateOnly(picked);
-                                if (leaveDuration == 'half') {
+                                if (_punchedInToday && startDate == today) {
+                                  leaveDuration = 'half';
+                                  halfDayType = 'second_half';
+                                  endDate = startDate;
+                                  if (leaveType == 'combo') leaveType = 'casual';
+                                } else if (leaveDuration == 'half') {
                                   endDate = _dateOnly(picked);
                                 }
                                 // If endDate is now before new startDate, clear it
@@ -2014,6 +2097,17 @@ class _LeavesScreenState extends State<LeavesScreen>
                                   halfDayType == null) {
                                 _showSnackBar(
                                   'Please select half-day type',
+                                  isError: true,
+                                );
+                                return;
+                              }
+
+                              if (_punchedInToday &&
+                                  startDate == today &&
+                                  (leaveDuration != 'half' ||
+                                      halfDayType != 'second_half')) {
+                                _showSnackBar(
+                                  'You already punched in today. Only Second Half leave is allowed for today.',
                                   isError: true,
                                 );
                                 return;
