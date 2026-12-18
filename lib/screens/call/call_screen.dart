@@ -138,6 +138,8 @@ class _SimpleCallScreenState extends State<SimpleCallScreen>
 
   // Notification & Call State
   StreamSubscription? _notificationSubscription;
+  StreamSubscription? _openedAppSubscription;
+  int _roomJoinRetries = 0;
   bool _callEndedByOther = false;
   bool _isEndingCall = false;
   String? _currentUserId;
@@ -191,7 +193,7 @@ class _SimpleCallScreenState extends State<SimpleCallScreen>
           _handleCallCancellation(message.data);
         });
 
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+    _openedAppSubscription = FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
       _handleCallCancellation(message.data);
     });
   }
@@ -426,6 +428,23 @@ class _SimpleCallScreenState extends State<SimpleCallScreen>
       debugPrint('Call cancelled socket event: $data');
       if (!_isDisposed) {
         _handleCallCancellation({...data, 'type': 'call_cancelled'});
+      }
+    };
+
+    _socket.onRoomError = (data) {
+      final type = data['type'];
+      if (type == 'ROOM_NOT_FOUND' &&
+          !widget.isCaller &&
+          !_isRoomJoined &&
+          !_isDisposed &&
+          _roomJoinRetries < 5) {
+        _roomJoinRetries++;
+        debugPrint('🔄 Room not found yet, retrying join ($_roomJoinRetries/5)...');
+        Future.delayed(const Duration(seconds: 1), () {
+          if (!_isDisposed && _isSocketConnected && !_isRoomJoined) {
+            _socket.joinRoom(widget.roomId);
+          }
+        });
       }
     };
 
@@ -1813,14 +1832,38 @@ class _SimpleCallScreenState extends State<SimpleCallScreen>
   @override
   void dispose() {
     debugPrint('🧹 SimpleCallScreen disposing...');
+    final shouldEndCall = !_callEndedByOther && !_isEndingCall;
     _isDisposed = true;
+    _isEndingCall = true;
 
     _cleanupTimers();
     _notificationSubscription?.cancel();
+    _openedAppSubscription?.cancel();
     _pulseController.dispose();
 
-    if (!_callEndedByOther && !_isEndingCall) {
-      _endCall(byUser: false);
+    if (shouldEndCall) {
+      if (widget.callId.isNotEmpty) {
+        _callService.endCall(widget.callId, reason: 'user_exited');
+      }
+      try {
+        _peerConnection?.close();
+        _localStream?.getTracks().forEach((track) => track.stop());
+        _localStream?.dispose();
+      } catch (e) {
+        debugPrint('Error during WebRTC dispose cleanup: $e');
+      }
+      try {
+        _socket.leaveRoom(roomId: widget.roomId);
+        _socket.disconnect();
+      } catch (e) {
+        debugPrint('Error during socket dispose cleanup: $e');
+      }
+      try {
+        _localRenderer.dispose();
+        _remoteRenderer.dispose();
+      } catch (e) {
+        debugPrint('Error during renderer dispose cleanup: $e');
+      }
     }
 
     super.dispose();

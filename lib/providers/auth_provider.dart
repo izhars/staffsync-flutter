@@ -1,15 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import '../models/two_factor_result.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
-  TwoFactorRequired? _pendingTwoFactor;
-  TwoFactorRequired? get pendingTwoFactor => _pendingTwoFactor;
 
   User? _user;
   bool _isLoading = false;
@@ -36,7 +33,6 @@ class AuthProvider with ChangeNotifier {
       }) async {
     _isLoading = true;
     _error = null;
-    _pendingTwoFactor = null;
     notifyListeners();
 
     try {
@@ -49,54 +45,12 @@ class AuthProvider with ChangeNotifier {
       _isLoading = false;
       notifyListeners();
       return _user != null ? LoginOutcome.success : LoginOutcome.failed;
-    } on TwoFactorRequiredException catch (e) {
-      _pendingTwoFactor = TwoFactorRequired(
-        ticket: e.ticket,
-        maskedEmail: e.maskedEmail,
-        method: e.method,
-        expiresInSeconds: e.expiresInSeconds,
-      );
-      _isLoading = false;
-      notifyListeners();
-      return LoginOutcome.twoFactorRequired;
     } catch (e) {
       _error = _extractErrorMessage(e);
       _isLoading = false;
       notifyListeners();
       return LoginOutcome.failed;
     }
-  }
-
-  /// Called from the 2FA verify screen
-  Future<bool> verifyTwoFactorLogin({
-    required String ticket,
-    required String code,
-    String? fcmToken,
-  }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
-    try {
-      _user = await _authService.verifyTwoFactorLogin(
-        ticket: ticket,
-        code: code,
-        fcmToken: fcmToken ?? _fcmToken,
-      );
-      _pendingTwoFactor = null;
-      _isLoading = false;
-      notifyListeners();
-      return _user != null;
-    } catch (e) {
-      _error = _extractErrorMessage(e);
-      _isLoading = false;
-      notifyListeners();
-      return false;
-    }
-  }
-
-  Future<String> resendTwoFactorCode(String ticket) {
-    return _authService.resendTwoFactorCode(ticket: ticket);
   }
 
   Future<Map<String, dynamic>?> resolveOrganization(String codeOrSlug) {
@@ -193,4 +147,4 @@ class AuthProvider with ChangeNotifier {
   }
 }
 
-enum LoginOutcome { success, twoFactorRequired, failed }
+enum LoginOutcome { success, failed }

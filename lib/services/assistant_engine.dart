@@ -171,7 +171,7 @@ class AssistantEngine {
       id: _nextId(),
       isUser: false,
       text:
-          'Hi! I\'m your StaffSync Assistant. Ask me anything about your attendance '
+          'Hi! I\'m your SCAIL HRMS Assistant. Ask me anything about your attendance '
           '(e.g. "on 4th of september give me the attendance data"), leave balance, '
           'comp-offs, shifts, payslips, expenses, tasks, projects, assets, awards, '
           'celebrations, polls, policies, or start a guided action below.',
@@ -348,7 +348,8 @@ class AssistantEngine {
 
     // Leave Balance / My Leaves
     if (_matchesAny(lower, ['leave', 'leaves', 'chutti'])) {
-      if (_matchesAny(lower, ['my leave', 'applied', 'pending', 'status', 'history'])) {
+      final asksBalance = _matchesAny(lower, ['balance', 'bal', 'remaining', 'left', 'available']);
+      if (!asksBalance && _matchesAny(lower, ['my leave', 'applied', 'pending', 'status', 'history'])) {
         return _handleMyLeaves();
       }
       return _handleLeaveBalance();
@@ -561,7 +562,7 @@ class AssistantEngine {
       return AssistantMessage(
         id: _nextId(),
         isUser: false,
-        text: 'Here is your StaffSync briefing for today (${DateFormat('dd MMM yyyy').format(DateTime.now())}):',
+        text: 'Here is your SCAIL HRMS briefing for today (${DateFormat('dd MMM yyyy').format(DateTime.now())}):',
         cardTitle: 'My Day Summary',
         metrics: [
           AssistantMetric(label: 'Attendance', value: '$status ($checkIn)'),
@@ -792,7 +793,10 @@ class AssistantEngine {
 
   Future<AssistantMessage> _handleLeaveBalance() async {
     try {
-      final bal = await _leavesService.getLeaveBalance();
+      final rawBal = await _leavesService.getLeaveBalance();
+      final bal = (rawBal['leaveBalance'] is Map)
+          ? Map<String, dynamic>.from(rawBal['leaveBalance'] as Map)
+          : rawBal;
       if (bal.isEmpty) {
         return AssistantMessage(
           id: _nextId(),
@@ -813,10 +817,11 @@ class AssistantEngine {
             ),
           );
         } else if (value is num || value is String) {
+          final parsed = double.tryParse(value.toString());
           metrics.add(
             AssistantMetric(
               label: _titleCase(key.toString()),
-              value: value.toString(),
+              value: parsed != null ? '${_formatBalanceNum(parsed)} left' : value.toString(),
             ),
           );
         }
@@ -1057,7 +1062,10 @@ class AssistantEngine {
     }
   }
 
-  double _extractLeaveDays(Map<String, dynamic> bal, String key) {
+  double _extractLeaveDays(Map<String, dynamic> rawBal, String key) {
+    final bal = (rawBal['leaveBalance'] is Map)
+        ? Map<String, dynamic>.from(rawBal['leaveBalance'] as Map)
+        : rawBal;
     final val = bal[key];
     if (val is num) return val.toDouble();
     if (val is String) return double.tryParse(val) ?? 0;

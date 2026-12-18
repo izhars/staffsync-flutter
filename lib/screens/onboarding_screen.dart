@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/onboarding_model.dart';
 import '../services/onboarding_service.dart';
+import '../widgets/app_empty_state.dart';
+import '../widgets/app_gradient_header.dart';
 import 'onboarding_detail_screen.dart';
 
 class OnboardingDesign {
@@ -96,157 +98,148 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? const Color(0xFF0B0F19) : OnboardingDesign.bg;
+    final surface = isDark ? const Color(0xFF111827) : OnboardingDesign.surface;
+    final border = isDark ? const Color(0xFF1F2937) : OnboardingDesign.border;
+    final textPrimary = isDark ? Colors.white : OnboardingDesign.textPrimary;
+    final textSecondary =
+        isDark ? const Color(0xFF94A3B8) : OnboardingDesign.textSecondary;
+
     return Scaffold(
-      backgroundColor: OnboardingDesign.bg,
-      appBar: AppBar(
-        backgroundColor: OnboardingDesign.surface,
-        elevation: 0,
-        surfaceTintColor: OnboardingDesign.surface,
-        title: const Text(
-          'My Onboarding',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: OnboardingDesign.textPrimary,
-            letterSpacing: -0.3,
+      backgroundColor: bg,
+      body: Column(
+        children: [
+          AppGradientHeader(
+            title: 'My Onboarding',
+            subtitle: 'Track joining tasks & documents',
+            actionIcon: Icons.refresh_rounded,
+            actionTooltip: 'Refresh',
+            onActionTap: _load,
           ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: _load,
-            icon: const Icon(Icons.refresh_rounded,
-                color: OnboardingDesign.textSecondary),
+          Expanded(
+            child: RefreshIndicator(
+              color: OnboardingDesign.primary,
+              backgroundColor: surface,
+              onRefresh: _load,
+              child: _buildBody(
+                isDark: isDark,
+                surface: surface,
+                border: border,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+              ),
+            ),
           ),
         ],
-        shape: const Border(
-          bottom: BorderSide(color: OnboardingDesign.border, width: 1),
-        ),
-      ),
-      body: RefreshIndicator(
-        color: OnboardingDesign.primary,
-        backgroundColor: OnboardingDesign.surface,
-        onRefresh: _load,
-        child: _buildBody(),
       ),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody({
+    required bool isDark,
+    required Color surface,
+    required Color border,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
     if (_loading) {
       return const Center(
         child: CircularProgressIndicator(color: OnboardingDesign.primary),
       );
     }
     if (_error != null) {
-      return ListView(
-        padding: const EdgeInsets.all(OnboardingDesign.lg),
-        children: [
-          const SizedBox(height: 40),
-          Container(
-            padding: const EdgeInsets.all(OnboardingDesign.lg),
-            decoration: BoxDecoration(
-              color: OnboardingDesign.dangerSoft,
-              borderRadius: BorderRadius.circular(OnboardingDesign.radiusMd),
-              border: Border.all(color: OnboardingDesign.danger.withValues(alpha: 0.2)),
-            ),
-            child: Column(
-              children: [
-                const Icon(Icons.error_outline_rounded,
-                    size: 44, color: OnboardingDesign.danger),
-                const SizedBox(height: 12),
-                Text(
-                  'Failed to load onboarding.\n$_error',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: OnboardingDesign.danger,
-                    fontSize: 13,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: _load,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: OnboardingDesign.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius:
-                      BorderRadius.circular(OnboardingDesign.radiusSm),
-                    ),
-                    padding:
-                    const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
-                  ),
-                  child: const Text('Retry',
-                      style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ],
-            ),
-          ),
-        ],
+      return AppEmptyState(
+        icon: Icons.cloud_off_rounded,
+        title: 'Unable to Load Onboarding',
+        subtitle: _error!.replaceFirst('Exception: ', ''),
+        accentColor: OnboardingDesign.danger,
+        actionLabel: 'Retry',
+        actionIcon: Icons.refresh_rounded,
+        onAction: _load,
       );
     }
     if (_data == null) {
-      return ListView(
-        padding: const EdgeInsets.all(OnboardingDesign.lg),
-        children: [
-          const SizedBox(height: 60),
-          Container(
-            padding: const EdgeInsets.all(OnboardingDesign.lg),
-            decoration: BoxDecoration(
-              color: OnboardingDesign.surface,
-              borderRadius: BorderRadius.circular(OnboardingDesign.radiusMd),
-              border: Border.all(color: OnboardingDesign.border),
-              boxShadow: OnboardingDesign.softShadow,
-            ),
-            child: Column(
-              children: const [
-                Icon(Icons.hourglass_empty_rounded,
-                    size: 52, color: OnboardingDesign.textMuted),
-                SizedBox(height: 14),
-                Text(
-                  'Your onboarding has not started yet.\nPlease contact HR.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: OnboardingDesign.textSecondary,
-                    fontSize: 14,
-                    height: 1.5,
-                  ),
-                ),
-              ],
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: SizedBox(
+            height: constraints.maxHeight,
+            child: const AppEmptyState(
+              icon: Icons.hourglass_empty_rounded,
+              title: 'No Onboarding Assigned',
+              subtitle:
+                  'Your onboarding has not started yet. Please contact HR.',
+              accentColor: OnboardingDesign.primary,
             ),
           ),
-        ],
+        ),
       );
     }
-    return _buildHero(_data!);
+    return _buildHero(
+      _data!,
+      isDark: isDark,
+      surface: surface,
+      border: border,
+      textPrimary: textPrimary,
+      textSecondary: textSecondary,
+    );
   }
 
-  Widget _buildHero(OnboardingModel o) {
+  Widget _buildHero(
+    OnboardingModel o, {
+    required bool isDark,
+    required Color surface,
+    required Color border,
+    required Color textPrimary,
+    required Color textSecondary,
+  }) {
     final start = o.startDate;
     final target = o.targetCompletionDate;
+    final surfaceMuted =
+        isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
 
     final (statusBg, statusFg) = switch (o.status) {
-      'pending' => (OnboardingDesign.warningSoft, OnboardingDesign.warning),
-      'in-progress' => (OnboardingDesign.infoSoft, OnboardingDesign.info),
-      'completed' => (OnboardingDesign.successSoft, OnboardingDesign.success),
-      'cancelled' => (OnboardingDesign.dangerSoft, OnboardingDesign.danger),
-      _ => (const Color(0xFFF3F4F6), OnboardingDesign.textSecondary),
+      'pending' => (
+          isDark
+              ? OnboardingDesign.warning.withValues(alpha: 0.18)
+              : OnboardingDesign.warningSoft,
+          OnboardingDesign.warning,
+        ),
+      'in-progress' => (
+          isDark
+              ? OnboardingDesign.info.withValues(alpha: 0.18)
+              : OnboardingDesign.infoSoft,
+          OnboardingDesign.info,
+        ),
+      'completed' => (
+          isDark
+              ? OnboardingDesign.success.withValues(alpha: 0.18)
+              : OnboardingDesign.successSoft,
+          OnboardingDesign.success,
+        ),
+      'cancelled' => (
+          isDark
+              ? OnboardingDesign.danger.withValues(alpha: 0.18)
+              : OnboardingDesign.dangerSoft,
+          OnboardingDesign.danger,
+        ),
+      _ => (surfaceMuted, textSecondary),
     };
 
     final docItems = o.documentChecklist;
     final taskItems = o.taskChecklist;
 
     return ListView(
-      padding: const EdgeInsets.all(OnboardingDesign.md + 4),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         // ── Hero card ──
         Container(
-          padding: const EdgeInsets.all(OnboardingDesign.lg),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: OnboardingDesign.surface,
+            color: surface,
             borderRadius: BorderRadius.circular(OnboardingDesign.radiusLg),
-            border: Border.all(color: OnboardingDesign.border),
+            border: Border.all(color: border),
             boxShadow: OnboardingDesign.mediumShadow,
           ),
           child: Column(
@@ -255,25 +248,41 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? OnboardingDesign.primary.withValues(alpha: 0.2)
+                          : OnboardingDesign.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.waving_hand_rounded,
+                      color: OnboardingDesign.primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           o.employee?.fullName ?? 'Your Onboarding',
-                          style: const TextStyle(
-                            fontSize: 18,
+                          style: TextStyle(
+                            fontSize: 17.5,
                             fontWeight: FontWeight.w800,
-                            color: OnboardingDesign.textPrimary,
+                            color: textPrimary,
                             letterSpacing: -0.3,
                             height: 1.25,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
                           o.employee?.employeeId ?? '',
-                          style: const TextStyle(
-                            color: OnboardingDesign.textMuted,
+                          style: TextStyle(
+                            color: textSecondary,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 0.4,
@@ -290,7 +299,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: OnboardingDesign.lg),
+              const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
@@ -299,7 +308,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: LinearProgressIndicator(
                         value: (o.progress / 100).clamp(0, 1),
                         minHeight: 10,
-                        backgroundColor: OnboardingDesign.border,
+                        backgroundColor: border,
                         valueColor: const AlwaysStoppedAnimation(
                           OnboardingDesign.primary,
                         ),
@@ -309,51 +318,96 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   const SizedBox(width: 12),
                   Text(
                     '${o.progress}%',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 15,
-                      color: OnboardingDesign.textPrimary,
+                      color: textPrimary,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: OnboardingDesign.md + 4),
-              if (start != null)
-                _MetaLine(label: 'Started', value: _fmt(start)),
-              if (target != null)
-                _MetaLine(label: 'Target', value: _fmt(target)),
+              if (start != null || target != null) ...[
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: surfaceMuted,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: border),
+                  ),
+                  child: Row(
+                    children: [
+                      if (start != null)
+                        Expanded(
+                          child: _MetaLine(
+                            label: 'Started',
+                            value: _fmt(start),
+                            textPrimary: textPrimary,
+                            textSecondary: textSecondary,
+                          ),
+                        ),
+                      if (start != null && target != null)
+                        Container(width: 1, height: 28, color: border),
+                      if (target != null)
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(left: start != null ? 12 : 0),
+                            child: _MetaLine(
+                              label: 'Target',
+                              value: _fmt(target),
+                              textPrimary: textPrimary,
+                              textSecondary: textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: OnboardingDesign.md + 4),
+        const SizedBox(height: 14),
 
         // ── Quick stats ──
         Row(
           children: [
             Expanded(
               child: _StatCard(
-                label: 'Tasks',
+                label: 'Tasks Completed',
                 value:
-                '${taskItems.where((c) => c.completed).length}/${taskItems.length}',
+                    '${taskItems.where((c) => c.completed).length}/${taskItems.length}',
                 color: OnboardingDesign.info,
-                soft: OnboardingDesign.infoSoft,
+                soft: isDark
+                    ? OnboardingDesign.info.withValues(alpha: 0.16)
+                    : OnboardingDesign.infoSoft,
+                surface: surface,
+                border: border,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
                 icon: Icons.checklist_rounded,
               ),
             ),
-            const SizedBox(width: OnboardingDesign.sm + 4),
+            const SizedBox(width: 12),
             Expanded(
               child: _StatCard(
-                label: 'Documents',
+                label: 'Documents Done',
                 value:
-                '${docItems.where((c) => c.completed).length}/${docItems.length}',
+                    '${docItems.where((c) => c.completed).length}/${docItems.length}',
                 color: OnboardingDesign.success,
-                soft: OnboardingDesign.successSoft,
+                soft: isDark
+                    ? OnboardingDesign.success.withValues(alpha: 0.16)
+                    : OnboardingDesign.successSoft,
+                surface: surface,
+                border: border,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
                 icon: Icons.folder_copy_rounded,
               ),
             ),
           ],
         ),
-        const SizedBox(height: OnboardingDesign.lg),
+        const SizedBox(height: 20),
 
         // ── CTA ──
         SizedBox(
@@ -366,22 +420,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               padding: const EdgeInsets.symmetric(vertical: 15),
               shape: RoundedRectangleBorder(
                 borderRadius:
-                BorderRadius.circular(OnboardingDesign.radiusSm),
+                    BorderRadius.circular(OnboardingDesign.radiusSm),
               ),
             ),
             onPressed: () async {
               await Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                      OnboardingDetailScreen(onboardingId: o.id),
+                  builder: (_) => OnboardingDetailScreen(onboardingId: o.id),
                 ),
               );
               _load();
             },
             icon: const Icon(Icons.arrow_forward_rounded, size: 18),
             label: const Text(
-              'Open onboarding',
+              'Open Onboarding Checklist',
               style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
             ),
           ),
@@ -426,33 +479,40 @@ class _StatusPill extends StatelessWidget {
 class _MetaLine extends StatelessWidget {
   final String label;
   final String value;
-  const _MetaLine({required this.label, required this.value});
+  final Color textPrimary;
+  final Color textSecondary;
+
+  const _MetaLine({
+    required this.label,
+    required this.value,
+    required this.textPrimary,
+    required this.textSecondary,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        children: [
-          Text(
-            '$label ',
-            style: const TextStyle(
-              color: OnboardingDesign.textMuted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.4,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            color: textSecondary,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.6,
           ),
-          Text(
-            value,
-            style: const TextStyle(
-              color: OnboardingDesign.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            color: textPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -462,6 +522,10 @@ class _StatCard extends StatelessWidget {
   final String value;
   final Color color;
   final Color soft;
+  final Color surface;
+  final Color border;
+  final Color textPrimary;
+  final Color textSecondary;
   final IconData icon;
 
   const _StatCard({
@@ -469,48 +533,51 @@ class _StatCard extends StatelessWidget {
     required this.value,
     required this.color,
     required this.soft,
+    required this.surface,
+    required this.border,
+    required this.textPrimary,
+    required this.textSecondary,
     required this.icon,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(OnboardingDesign.md + 6),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: OnboardingDesign.surface,
+        color: surface,
         borderRadius: BorderRadius.circular(OnboardingDesign.radiusMd),
-        border: Border.all(color: OnboardingDesign.border),
+        border: Border.all(color: border),
         boxShadow: OnboardingDesign.softShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(7),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: soft,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 16, color: color),
+            child: Icon(icon, size: 17, color: color),
           ),
           const SizedBox(height: 12),
-          Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-              fontSize: 10.5,
-              color: OnboardingDesign.textMuted,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 4),
           Text(
             value,
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: color,
+              color: textPrimary,
               letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: textSecondary,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],

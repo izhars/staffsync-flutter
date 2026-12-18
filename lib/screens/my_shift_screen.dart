@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/shift.dart';
 import '../services/shift_service.dart';
+import '../widgets/app_empty_state.dart';
+import '../widgets/app_gradient_header.dart';
 
 // Reuse the same design tokens as SettingsPage
 class ShiftDesign {
@@ -71,71 +73,28 @@ class _MyShiftScreenState extends State<MyShiftScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: ShiftDesign.bg,
-      appBar: _buildAppBar(),
-      body: _loading
-          ? const Center(
-        child: CircularProgressIndicator(color: ShiftDesign.primary),
-      )
-          : RefreshIndicator(
-        color: ShiftDesign.primary,
-        onRefresh: _load,
-        child: _buildBody(),
-      ),
-    );
-  }
-
-  PreferredSizeWidget _buildAppBar() {
-    return AppBar(
-      backgroundColor: ShiftDesign.bg,
-      surfaceTintColor: ShiftDesign.bg,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      leading: Padding(
-        padding: const EdgeInsets.only(left: 12),
-        child: IconButton(
-          onPressed: () => Navigator.pop(context),
-          style: IconButton.styleFrom(
-            backgroundColor: ShiftDesign.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
+      body: Column(
+        children: [
+          AppGradientHeader(
+            title: 'Shift & Working Hours',
+            subtitle: 'View your assigned schedule & timings',
+            actionIcon: Icons.refresh_rounded,
+            actionTooltip: 'Refresh',
+            onActionTap: _loading ? null : _load,
           ),
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            size: 18,
-            color: ShiftDesign.textPrimary,
+          Expanded(
+            child: _loading
+                ? const Center(
+                    child: CircularProgressIndicator(color: ShiftDesign.primary),
+                  )
+                : RefreshIndicator(
+                    color: ShiftDesign.primary,
+                    onRefresh: _load,
+                    child: _buildBody(),
+                  ),
           ),
-        ),
+        ],
       ),
-      title: const Text(
-        'Shift & Working Hours',
-        style: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w800,
-          color: ShiftDesign.textPrimary,
-          letterSpacing: -0.3,
-        ),
-      ),
-      centerTitle: true,
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 12),
-          child: IconButton(
-            onPressed: _loading ? null : _load,
-            style: IconButton.styleFrom(
-              backgroundColor: ShiftDesign.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            icon: const Icon(
-              Icons.refresh_rounded,
-              size: 20,
-              color: ShiftDesign.textPrimary,
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -275,7 +234,7 @@ class _MyShiftScreenState extends State<MyShiftScreen> {
         const SizedBox(height: 32),
         Center(
           child: Text(
-            'StaffSync · Shift Info',
+            'SCAIL HRMS · Shift Info',
             style: TextStyle(
               fontSize: 12,
               color: ShiftDesign.textMuted,
@@ -641,51 +600,12 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: ShiftDesign.surface,
-        borderRadius: BorderRadius.circular(ShiftDesign.radiusLg),
-        boxShadow: ShiftDesign.softShadow,
-        border: Border.all(color: ShiftDesign.border),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: ShiftDesign.primarySoft,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Icon(
-              Icons.event_busy_outlined,
-              size: 36,
-              color: ShiftDesign.primary,
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'No shift assigned',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: ShiftDesign.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'You do not have a shift assigned yet. '
-                'Please contact your HR or administrator.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13.5,
-              color: ShiftDesign.textSecondary,
-              height: 1.45,
-            ),
-          ),
-        ],
-      ),
+    return const AppEmptyState(
+      icon: Icons.event_busy_outlined,
+      title: 'No shift assigned',
+      subtitle:
+          'You do not have a shift assigned yet. Please contact your HR or administrator.',
+      accentColor: ShiftDesign.primary,
     );
   }
 }

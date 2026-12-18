@@ -75,7 +75,6 @@ dependencies:
   pdf: ^3.11.3
   excel: ^4.0.6
   camera: ^0.10.5+9
-  google_mlkit_face_detection: ^0.10.0
   tflite_flutter: ^0.12.1
   image: ^4.1.7
   passive_liveness: ^0.1.1
@@ -83,6 +82,8 @@ dependencies:
   open_filex: ^5.0.0
   flutter_markdown_plus: ^1.0.3
   app_settings: ^5.1.1
+  google_mlkit_face_detection: ^0.14.0
+  lottie: ^3.1.2
 
 dev_dependencies:
   flutter_test:
@@ -98,11 +99,14 @@ flutter:
     - assets/profile.png
     - assets/no_internet.png
     - assets/chat_pattern.png
+    - assets/scail_logo.png
+    - assets/scail_logo2.png
     - assets/staff_syncc.png
     - assets/lantern.png
     - assets/promotion.png
     - assets/gifs/
     - assets/models/mobilefacenet.tflite
+    - assets/animations/logo.json
 
   fonts:
     - family: DM Sans
@@ -126,4 +130,5 @@ flutter:
 flutter_icons:
   android: true
   ios: true
-  image_path: "assets/staff_syncc.png"
+  adaptive_icon_background: "#FFFFFF"
+  image_path: "assets/scail_logo2.png"

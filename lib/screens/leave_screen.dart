@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../widgets/app_empty_state.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:intl/intl.dart';
 import '../models/leave.dart';
@@ -136,8 +137,8 @@ class _LeavesScreenState extends State<LeavesScreen>
     {'label': 'Cancelled', 'icon': Icons.block_rounded},
   ];
 
-  bool get isEmployee => _userRole == 'employee';
-  bool get _showingMyLeaves => isEmployee || _managerShowMyLeaves;
+  bool get isEmployee => true;
+  bool get _showingMyLeaves => true;
 
   bool get _isOnProbation =>
       !_isProbationCompleted &&
@@ -375,7 +376,6 @@ class _LeavesScreenState extends State<LeavesScreen>
             Expanded(
               child: Column(
                 children: [
-                  if (!isEmployee) _buildManagerBanner(),
                   if (_showingMyLeaves) ...[
                     if (_isOnProbation) _buildProbationBanner(),
                     _buildLeaveBalanceCard(),
@@ -915,48 +915,11 @@ class _LeavesScreenState extends State<LeavesScreen>
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(LeaveDesign.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: const BoxDecoration(
-                color: LeaveDesign.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.inbox_rounded,
-                size: 40,
-                color: LeaveDesign.primary,
-              ),
-            ),
-            const SizedBox(height: LeaveDesign.lg),
-            Text(
-              'No ${_tabs[_selectedTab]['label'].toString().toLowerCase()} leaves',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: LeaveDesign.textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: LeaveDesign.sm),
-            const Text(
-              'Your leave requests will appear here',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: LeaveDesign.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return AppEmptyState(
+      icon: Icons.inbox_rounded,
+      title: 'No ${_tabs[_selectedTab]['label'].toString().toLowerCase()} leaves',
+      subtitle: 'Your leave requests will appear here',
+      accentColor: LeaveDesign.primary,
     );
   }
 
@@ -984,7 +947,7 @@ class _LeavesScreenState extends State<LeavesScreen>
   // ===================== LEAVE CARD =====================
 
   Widget _buildLeaveCard(Leave leave) {
-    final isManager = !isEmployee && !_managerShowMyLeaves;
+    const isManager = false;
     final (statusColor, statusSoft, statusBorder) = _statusStyle(leave.status);
 
     return Container(

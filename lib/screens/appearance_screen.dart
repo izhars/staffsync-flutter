@@ -235,7 +235,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Theme preferences are saved automatically and applied immediately across all screens in StaffSync.',
+                  'Theme preferences are saved automatically and applied immediately across all screens in SCAIL HRMS.',
                   style: TextStyle(
                     fontSize: 12,
                     color: textSecondary,
@@ -422,7 +422,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                       ),
                     ),
                     Text(
-                      'Product Designer · StaffSync Team',
+                      'Product Designer · SCAIL HRMS Team',
                       style: TextStyle(
                         fontSize: 11,
                         color: textSecondary,

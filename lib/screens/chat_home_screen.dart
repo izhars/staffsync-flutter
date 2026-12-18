@@ -10,10 +10,12 @@ import '../services/chat_service.dart';
 import '../services/employee_service.dart';
 import '../services/notification_service.dart';
 import 'call/call_screen.dart';
+import 'call/call_history_screen.dart';
 import 'call/call_socket_service.dart';
 import 'call/employee_profile_screen.dart';
 import 'chat_connection_screen.dart';
 import 'group/groups_screen.dart';
+import 'team_member_profile_screen.dart';
 
 // ===================== CHAT & CALL DESIGN TOKENS =====================
 
@@ -350,22 +352,27 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
       return;
     }
     try {
-      final token = await _getAuthToken();
-      final callerId = await _authService.getUserId();
+      final results = await Future.wait<dynamic>([
+        _getAuthToken(),
+        _authService.getUserId(),
+        _callService.startCall(targetUserId, 'audio'),
+      ]);
+      final token = results[0] as String;
+      final callerId = results[1] as String?;
+      final response = results[2] as Map<String, dynamic>?;
+
       if (callerId == null || callerId.isEmpty) {
         _showSnackBar('Unable to identify user');
         return;
       }
-
-      final response = await _callService.startCall(targetUserId, 'audio');
-      if (response == null || !response['success']) {
+      if (response == null || response['success'] != true) {
         _showSnackBar('Failed to start audio call');
         return;
       }
 
       final roomId = response['roomId'] as String;
       final callId = response['callId'] as String;
-      await _callService.trackCallStart(targetUserId, callType: 'audio');
+      unawaited(_callService.trackCallStart(targetUserId, callType: 'audio'));
 
       if (!mounted) return;
 
@@ -398,22 +405,27 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
       return;
     }
     try {
-      final token = await _getAuthToken();
-      final callerId = await _authService.getUserId();
+      final results = await Future.wait<dynamic>([
+        _getAuthToken(),
+        _authService.getUserId(),
+        _callService.startCall(targetUserId, 'video'),
+      ]);
+      final token = results[0] as String;
+      final callerId = results[1] as String?;
+      final response = results[2] as Map<String, dynamic>?;
+
       if (callerId == null || callerId.isEmpty) {
         _showSnackBar('Unable to identify user');
         return;
       }
-
-      final response = await _callService.startCall(targetUserId, 'video');
-      if (response == null || !response['success']) {
+      if (response == null || response['success'] != true) {
         _showSnackBar('Failed to start video call');
         return;
       }
 
       final roomId = response['roomId'] as String;
       final callId = response['callId'] as String;
-      await _callService.trackCallStart(targetUserId, callType: 'video');
+      unawaited(_callService.trackCallStart(targetUserId, callType: 'video'));
 
       if (!mounted) return;
 
@@ -443,6 +455,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
   void _handleIncomingCall(Map<String, dynamic> data) {
     if (!mounted) return;
     final callId = data['callId'];
+    if (!NotificationDisplayer.claimIncomingCall(callId?.toString())) return;
     final roomId = data['roomId'];
     final callerId = data['callerId'];
     final callerName = data['callerName'] ?? 'Unknown';
@@ -957,16 +970,16 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                   const SizedBox(height: ChatDesign.sm),
                   _buildSheetSectionLabel('MORE OPTIONS'),
                   const SizedBox(height: ChatDesign.sm),
-                  _buildActionTile(
-                    icon: Icons.person_outline_rounded,
-                    iconColor: ChatDesign.purple,
-                    title: 'View Profile',
-                    subtitle: 'See detailed employee profile',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _viewFullProfile(emp);
-                    },
-                  ),
+                    _buildActionTile(
+                      icon: Icons.history_rounded,
+                      iconColor: ChatDesign.purple,
+                      title: 'Interaction History',
+                      subtitle: 'View employee interaction history',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _viewFullProfile(emp);
+                      },
+                    ),
                   _buildActionTile(
                     icon: Icons.email_outlined,
                     iconColor: ChatDesign.warning,
@@ -1087,8 +1100,8 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                       },
                     ),
                     _buildQuickActionCircle(
-                      icon: Icons.person_rounded,
-                      label: 'Profile',
+                      icon: Icons.call_merge,
+                      label: 'Interaction',
                       color: ChatDesign.purple,
                       onTap: () {
                         Navigator.pop(context);
@@ -1231,6 +1244,30 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  void _openMemberProfile(Employee emp) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TeamMemberProfileScreen(
+          employee: emp,
+          isOnline: emp.isAvailable,
+          onMessage: () {
+            Navigator.pop(context);
+            _startChatWithEmployee(emp);
+          },
+          onAudioCall: () {
+            Navigator.pop(context);
+            _startAudioCall(emp.id, emp.fullName);
+          },
+          onVideoCall: () {
+            Navigator.pop(context);
+            _startVideoCall(emp.id, emp.fullName);
+          },
         ),
       ),
     );
@@ -1386,25 +1423,25 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(ChatDesign.sm + 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(ChatDesign.radiusSm),
-                      ),
-                      child: const Icon(
-                        Icons.forum_rounded,
+                    IconButton(
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
                         color: Colors.white,
                         size: 20,
                       ),
+                      onPressed: () => Navigator.maybePop(context),
+                      tooltip: 'Back',
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
                     ),
-                    const SizedBox(width: ChatDesign.sm + 4),
+                    const SizedBox(width: 4),
                     const Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Chat & Calls',
+                            'Team Directory',
                             style: TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
@@ -1414,7 +1451,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                           ),
                           SizedBox(height: 2),
                           Text(
-                            'Connect with your team',
+                            'Profiles, chat & calls',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: Colors.white70,
@@ -1427,7 +1464,29 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
 
                     // Connection status badge
                     _buildConnectionBadge(),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 4),
+
+                    // Call history button
+                    IconButton(
+                      icon: const Icon(Icons.history_rounded,
+                          color: Colors.white, size: 20),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => CallHistoryScreen(
+                              onCallback: (uid, uname, type) => type == 'video'
+                                  ? _startVideoCall(uid, uname)
+                                  : _startAudioCall(uid, uname),
+                            ),
+                          ),
+                        );
+                      },
+                      tooltip: 'Call History',
+                      constraints:
+                          const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
+                    ),
 
                     // Refresh button
                     IconButton(
@@ -1865,7 +1924,7 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(ChatDesign.radiusLg),
-          onTap: () => _startChatWithEmployee(emp),
+          onTap: () => _openMemberProfile(emp),
           onLongPress: () => _showQuickActions(emp),
           child: Padding(
             padding: const EdgeInsets.symmetric(

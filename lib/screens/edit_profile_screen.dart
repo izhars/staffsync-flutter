@@ -97,21 +97,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   // Controllers
   late final TextEditingController _firstNameController;
   late final TextEditingController _lastNameController;
+  late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
   late final TextEditingController _dateOfBirthController;
   late final TextEditingController _marriageAnniversaryController;
   late final TextEditingController _bloodGroupController;
-  late final TextEditingController _panNumberController;
-  late final TextEditingController _pfNumberController;
-  late final TextEditingController _uanNumberController;
   late final TextEditingController _streetController;
   late final TextEditingController _cityController;
   late final TextEditingController _stateController;
   late final TextEditingController _countryController;
   late final TextEditingController _postalCodeController;
-  late final TextEditingController _bankNameController;
-  late final TextEditingController _accountNumberController;
-  late final TextEditingController _ifscCodeController;
   late final TextEditingController _emergencyNameController;
   late final TextEditingController _emergencyPhoneController;
 
@@ -120,6 +115,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool? _spouseIsWorking;
 
   bool _isSaving = false;
+  bool _isCheckingPending = true;
+  Map<String, dynamic>? _pendingRequest;
+
+  bool get _hasPendingRequest => _pendingRequest != null;
 
   final List<String> _genderOptions = const ['male', 'female', 'other'];
   final List<String> _maritalStatusOptions =
@@ -131,12 +130,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void initState() {
     super.initState();
     _initializeFormData();
+    _loadPendingRequest();
+  }
+
+  Future<void> _loadPendingRequest() async {
+    try {
+      final requests = await _authService.getMyProfileRequests();
+      Map<String, dynamic>? pending;
+      for (final req in requests) {
+        if (req['status']?.toString() == 'pending') {
+          pending = req;
+          break;
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _pendingRequest = pending;
+        _isCheckingPending = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isCheckingPending = false);
+    }
   }
 
   void _initializeFormData() {
     final u = widget.user;
     _firstNameController = TextEditingController(text: u.firstName);
     _lastNameController = TextEditingController(text: u.lastName);
+    _emailController = TextEditingController(text: u.email);
     _phoneController = TextEditingController(text: u.phone);
     _dateOfBirthController = TextEditingController(
       text: u.dateOfBirth != null
@@ -149,9 +171,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           : '',
     );
     _bloodGroupController = TextEditingController(text: u.bloodGroup ?? '');
-    _panNumberController = TextEditingController(text: u.panNumber ?? '');
-    _pfNumberController = TextEditingController(text: u.pfNumber ?? '');
-    _uanNumberController = TextEditingController(text: u.uanNumber ?? '');
 
     _selectedGender = u.gender;
     _selectedMaritalStatus = u.maritalStatus;
@@ -162,13 +181,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _countryController = TextEditingController(text: u.address?.country ?? '');
     _postalCodeController =
         TextEditingController(text: u.address?.postalCode ?? '');
-
-    _bankNameController =
-        TextEditingController(text: u.bankDetails?.bankName ?? '');
-    _accountNumberController =
-        TextEditingController(text: u.bankDetails?.accountNumber ?? '');
-    _ifscCodeController =
-        TextEditingController(text: u.bankDetails?.ifscCode ?? '');
 
     _emergencyNameController =
         TextEditingController(text: u.emergencyContact?.name ?? '');
@@ -182,21 +194,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void dispose() {
     _firstNameController.dispose();
     _lastNameController.dispose();
+    _emailController.dispose();
     _phoneController.dispose();
     _dateOfBirthController.dispose();
     _marriageAnniversaryController.dispose();
     _bloodGroupController.dispose();
-    _panNumberController.dispose();
-    _pfNumberController.dispose();
-    _uanNumberController.dispose();
     _streetController.dispose();
     _cityController.dispose();
     _stateController.dispose();
     _countryController.dispose();
     _postalCodeController.dispose();
-    _bankNameController.dispose();
-    _accountNumberController.dispose();
-    _ifscCodeController.dispose();
     _emergencyNameController.dispose();
     _emergencyPhoneController.dispose();
     super.dispose();
@@ -229,85 +236,101 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
-  /// Builds the update payload — no HTTP here.
+  /// Builds the update payload — only includes fields that actually changed.
   Map<String, dynamic>? _buildUpdatePayload() {
+    final u = widget.user;
     final updateData = <String, dynamic>{};
 
     // Personal
     final first = _firstNameController.text.trim();
     final last = _lastNameController.text.trim();
-    if (first.isNotEmpty) updateData['firstName'] = first;
-    if (last.isNotEmpty) updateData['lastName'] = last;
-    if (_phoneController.text.trim().isNotEmpty) {
-      updateData['phone'] = _phoneController.text.trim();
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final blood = _bloodGroupController.text.trim();
+    final dob = _dateOfBirthController.text.trim();
+    final origDob = u.dateOfBirth != null
+        ? DateFormat('yyyy-MM-dd').format(u.dateOfBirth!)
+        : '';
+
+    if (first.isNotEmpty && first != u.firstName.trim()) {
+      updateData['firstName'] = first;
     }
-    if (_selectedGender != null) updateData['gender'] = _selectedGender;
-    if (_bloodGroupController.text.isNotEmpty) {
-      updateData['bloodGroup'] = _bloodGroupController.text.trim();
+    if (last.isNotEmpty && last != u.lastName.trim()) {
+      updateData['lastName'] = last;
     }
-    if (_dateOfBirthController.text.isNotEmpty) {
-      updateData['dateOfBirth'] = _dateOfBirthController.text;
+    if (email.isNotEmpty && email.toLowerCase() != u.email.trim().toLowerCase()) {
+      updateData['email'] = email;
+    }
+    if (phone.isNotEmpty && phone != u.phone.trim()) {
+      updateData['phone'] = phone;
+    }
+    if (_selectedGender != null && _selectedGender != u.gender) {
+      updateData['gender'] = _selectedGender;
+    }
+    if (blood.isNotEmpty && blood != (u.bloodGroup ?? '').trim()) {
+      updateData['bloodGroup'] = blood;
+    }
+    if (dob.isNotEmpty && dob != origDob) {
+      updateData['dateOfBirth'] = dob;
     }
 
     // Marital
     if (_selectedMaritalStatus != null) {
-      updateData['maritalStatus'] = _selectedMaritalStatus;
+      final maritalChanged = _selectedMaritalStatus != u.maritalStatus;
       if (_selectedMaritalStatus == 'married') {
-        if (_marriageAnniversaryController.text.isEmpty) {
+        final anniv = _marriageAnniversaryController.text.trim();
+        final origAnniv = u.marriageAnniversary != null
+            ? DateFormat('yyyy-MM-dd').format(u.marriageAnniversary!)
+            : '';
+        if (anniv.isEmpty) {
           _showErrorSnackBar(
               'Marriage anniversary is required for married status');
           return null;
         }
-        updateData['marriageAnniversary'] =
-            _marriageAnniversaryController.text;
-        updateData['spouseDetails'] = {
-          'isWorking': _spouseIsWorking ?? false,
-        };
-      } else {
+        if (maritalChanged) updateData['maritalStatus'] = _selectedMaritalStatus;
+        if (anniv != origAnniv) updateData['marriageAnniversary'] = anniv;
+        if ((_spouseIsWorking ?? false) != (u.spouseDetails?.isWorking ?? false)) {
+          updateData['spouseDetails'] = {
+            'isWorking': _spouseIsWorking ?? false,
+          };
+        }
+      } else if (maritalChanged) {
+        updateData['maritalStatus'] = _selectedMaritalStatus;
         updateData['spouseDetails'] = {};
       }
     }
 
-    // Address — only send when at least one field has content
-    final address = {
-      'street': _streetController.text.trim(),
-      'city': _cityController.text.trim(),
-      'state': _stateController.text.trim(),
-      'country': _countryController.text.trim(),
-      'postalCode': _postalCodeController.text.trim(),
-    };
-    if (address.values.any((v) => v.isNotEmpty)) {
-      updateData['address'] = address;
+    // Address — only send sub-fields that actually changed
+    final addressDiff = <String, String>{};
+    if (_streetController.text.trim() != (u.address?.street ?? '').trim()) {
+      addressDiff['street'] = _streetController.text.trim();
+    }
+    if (_cityController.text.trim() != (u.address?.city ?? '').trim()) {
+      addressDiff['city'] = _cityController.text.trim();
+    }
+    if (_stateController.text.trim() != (u.address?.state ?? '').trim()) {
+      addressDiff['state'] = _stateController.text.trim();
+    }
+    if (_countryController.text.trim() != (u.address?.country ?? '').trim()) {
+      addressDiff['country'] = _countryController.text.trim();
+    }
+    if (_postalCodeController.text.trim() != (u.address?.postalCode ?? '').trim()) {
+      addressDiff['postalCode'] = _postalCodeController.text.trim();
+    }
+    if (addressDiff.isNotEmpty) {
+      updateData['address'] = addressDiff;
     }
 
-    // Government IDs
-    if (_panNumberController.text.isNotEmpty) {
-      updateData['panNumber'] = _panNumberController.text.trim();
+    // Emergency contact — only send sub-fields that actually changed
+    final emergencyDiff = <String, String>{};
+    if (_emergencyNameController.text.trim() != (u.emergencyContact?.name ?? '').trim()) {
+      emergencyDiff['name'] = _emergencyNameController.text.trim();
     }
-    if (_pfNumberController.text.isNotEmpty) {
-      updateData['pfNumber'] = _pfNumberController.text.trim();
+    if (_emergencyPhoneController.text.trim() != (u.emergencyContact?.phone ?? '').trim()) {
+      emergencyDiff['phone'] = _emergencyPhoneController.text.trim();
     }
-    if (_uanNumberController.text.isNotEmpty) {
-      updateData['uanNumber'] = _uanNumberController.text.trim();
-    }
-
-    // Bank
-    final bank = {
-      'bankName': _bankNameController.text.trim(),
-      'accountNumber': _accountNumberController.text.trim(),
-      'ifscCode': _ifscCodeController.text.trim(),
-    };
-    if (bank.values.any((v) => v.isNotEmpty)) {
-      updateData['bankDetails'] = bank;
-    }
-
-    // Emergency contact
-    final emergency = {
-      'name': _emergencyNameController.text.trim(),
-      'phone': _emergencyPhoneController.text.trim(),
-    };
-    if (emergency.values.any((v) => v.isNotEmpty)) {
-      updateData['emergencyContact'] = emergency;
+    if (emergencyDiff.isNotEmpty) {
+      updateData['emergencyContact'] = emergencyDiff;
     }
 
     return updateData;
@@ -325,9 +348,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     setState(() => _isSaving = true);
     try {
-      await _authService.updateProfile(payload); // ← API lives in service
+      final res = await _authService.updateProfile(payload); // ← API lives in service
       if (!mounted) return;
-      _showSuccessSnackBar('Profile updated successfully!');
+      final isPending = res['pendingApproval'] == true;
+      final msg = res['message']?.toString() ??
+          (isPending
+              ? 'Profile update submitted for HR confirmation!'
+              : 'Profile updated successfully!');
+      _showSuccessSnackBar(msg);
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (!mounted) return;
@@ -580,7 +608,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   key: _formKey,
                   child: Column(
                     children: [
-                      // ── Personal Information ──
+                      if (_hasPendingRequest) _buildPendingBanner(),
+                      AbsorbPointer(
+                        absorbing: _hasPendingRequest,
+                        child: Opacity(
+                          opacity: _hasPendingRequest ? 0.6 : 1.0,
+                          child: Column(
+                            children: [
+                              // ── Personal Information ──
                       _buildSectionCard(
                         title: 'Personal Information',
                         icon: Icons.person_outline_rounded,
@@ -599,6 +634,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             validator: (v) => (v == null || v.trim().isEmpty)
                                 ? 'Last name is required'
                                 : null,
+                          ),
+                          _buildTextFormField(
+                            controller: _emailController,
+                            label: 'Email Address',
+                            keyboardType: TextInputType.emailAddress,
+                            validator: (v) {
+                              if (v != null && v.trim().isNotEmpty) {
+                                if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(v.trim())) {
+                                  return 'Enter a valid email address';
+                                }
+                              }
+                              return null;
+                            },
                           ),
                           _buildTextFormField(
                             controller: _phoneController,
@@ -741,52 +789,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         ],
                       ),
 
-                      // ── Bank Details ──
-                      _buildSectionCard(
-                        title: 'Bank Details',
-                        icon: Icons.account_balance_outlined,
-                        children: [
-                          _buildTextFormField(
-                              controller: _bankNameController,
-                              label: 'Bank Name'),
-                          _buildTextFormField(
-                            controller: _accountNumberController,
-                            label: 'Account Number',
-                            keyboardType: TextInputType.number,
-                          ),
-                          _buildTextFormField(
-                              controller: _ifscCodeController,
-                              label: 'IFSC Code'),
-                        ],
-                      ),
-
-                      // ── Government IDs ──
-                      _buildSectionCard(
-                        title: 'Government IDs',
-                        icon: Icons.badge_outlined,
-                        children: [
-                          _buildTextFormField(
-                            controller: _panNumberController,
-                            label: 'PAN Number',
-                            validator: (v) {
-                              if (v != null &&
-                                  v.isNotEmpty &&
-                                  !RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]{1}$')
-                                      .hasMatch(v)) {
-                                return 'Enter a valid PAN (e.g., ABCDE1234F)';
-                              }
-                              return null;
-                            },
-                          ),
-                          _buildTextFormField(
-                              controller: _pfNumberController,
-                              label: 'PF Number'),
-                          _buildTextFormField(
-                              controller: _uanNumberController,
-                              label: 'UAN Number'),
-                        ],
-                      ),
-
                       // ── Emergency Contact ──
                       _buildSectionCard(
                         title: 'Emergency Contact',
@@ -810,12 +812,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           ),
                         ],
                       ),
+                            ],
+                          ),
+                        ),
+                      ),
 
                       // ── Save ──
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton.icon(
-                          onPressed: _isSaving ? null : _saveProfile,
+                          onPressed: (_isSaving || _isCheckingPending || _hasPendingRequest)
+                              ? null
+                              : _saveProfile,
                           icon: _isSaving
                               ? const SizedBox(
                             width: 16,
@@ -825,8 +833,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                               color: Colors.white,
                             ),
                           )
-                              : const Icon(Icons.check_rounded, size: 18),
-                          label: Text(_isSaving ? 'Saving...' : 'Save Changes',
+                              : Icon(
+                                  _hasPendingRequest
+                                      ? Icons.hourglass_top_rounded
+                                      : Icons.check_rounded,
+                                  size: 18,
+                                ),
+                          label: Text(
+                              _hasPendingRequest
+                                  ? 'Awaiting HR Approval'
+                                  : _isSaving
+                                      ? 'Submitting...'
+                                      : 'Submit for HR Approval',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
@@ -851,6 +869,53 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ),
                 ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingBanner() {
+    final changes = _pendingRequest?['requestedChanges'];
+    final fields = changes is Map ? changes.keys.map((e) => e.toString()).join(', ') : '';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: ReportDesign.md),
+      padding: const EdgeInsets.all(ReportDesign.md),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(ReportDesign.radiusMd),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.hourglass_top_rounded,
+              color: Color(0xFFD97706), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Profile Update Pending HR Review',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'You cannot submit new changes until HR approves or rejects your current request.${fields.isNotEmpty ? ' Pending fields: $fields' : ''}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFFB45309),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

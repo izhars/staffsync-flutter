@@ -10,6 +10,7 @@ import '../screens/call/incoming_call_screen.dart';
 import '../screens/ticket/ticket_detail_screen.dart';
 import '../screens/ticket/my_tickets_screen.dart';
 import '../screens/leave_screen.dart';
+import '../screens/manager_approvals_screen.dart';
 import '../screens/announcement_screen.dart';
 import '../screens/payroll_screen.dart';
 import '../screens/daily_task_screen.dart';
@@ -28,7 +29,7 @@ import '../services/auth_service.dart';
 // ------------------------------------------------------------------
 
 class NotificationConstants {
-  static const String appName = 'StaffSync';
+  static const String appName = 'SCAIL HRMS';
   static const String incomingCallChannelId = 'staffsync_calls';
   static const String callStatusChannelId = 'staffsync_call_status';
   static const String generalChannelId = 'staffsync_general';
@@ -111,7 +112,7 @@ class NotificationChannelManager {
     await androidPlugin.createNotificationChannel(
       const AndroidNotificationChannel(
         NotificationConstants.incomingCallChannelId,
-        'StaffSync Calls',
+        'SCAIL HRMS Calls',
         description: 'Incoming & ongoing call notifications',
         importance: Importance.max,
         playSound: true,
@@ -137,7 +138,7 @@ class NotificationChannelManager {
     await androidPlugin.createNotificationChannel(
       const AndroidNotificationChannel(
         NotificationConstants.generalChannelId,
-        'StaffSync Notifications',
+        'SCAIL HRMS Notifications',
         description: 'General app notifications',
         importance: Importance.high,
       ),
@@ -300,7 +301,7 @@ class NotificationDisplayer {
       NotificationData notification) async {
     final androidDetails = AndroidNotificationDetails(
       NotificationConstants.generalChannelId,
-      'StaffSync Notifications',
+      'SCAIL HRMS Notifications',
       channelDescription: 'General app notifications',
       importance: Importance.high,
       priority: Priority.high,
@@ -339,7 +340,7 @@ class NotificationDisplayer {
 
     final androidDetails = AndroidNotificationDetails(
       NotificationConstants.incomingCallChannelId,
-      'StaffSync Calls',
+      'SCAIL HRMS Calls',
       channelDescription: 'Incoming & ongoing call notifications',
       importance: Importance.max,
       priority: Priority.max,
@@ -392,7 +393,24 @@ class NotificationDisplayer {
   /// ✅ Navigate to IncomingCallScreen when a foreground notification arrives.
   /// This ensures the call UI shows even if the notification doesn't wake the
   /// screen (e.g. Android 14+ full-screen intent denied).
+  static final Set<String> _claimedIncomingCalls = {};
+
+  static bool claimIncomingCall(String? callId) {
+    if (callId == null || callId.isEmpty) return true;
+    if (_claimedIncomingCalls.contains(callId)) return false;
+    _claimedIncomingCalls.add(callId);
+    Future.delayed(const Duration(seconds: 60), () {
+      _claimedIncomingCalls.remove(callId);
+    });
+    return true;
+  }
+
   static void _navigateToIncomingCallScreen(NotificationData notification) {
+    final callId = notification.payload['callId']?.toString();
+    if (!claimIncomingCall(callId)) {
+      debugPrint('📞 Skipping duplicate IncomingCallScreen for callId=$callId');
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
         final token = await AuthService().getToken();
@@ -815,9 +833,20 @@ class NotificationNavigator {
   }
 
   static void _navigateToLeave(NotificationData notification) {
+    final p = notification.payload;
+    final targetScreen = (p['targetScreen'] ?? '').toString().toLowerCase();
+    final action = (p['action'] ?? '').toString().toLowerCase();
+    final titleLower = notification.title.toLowerCase();
+    final isApprovalNotif = targetScreen == 'approvals_center' ||
+        action == 'leave_approval' ||
+        p['applicantId'] != null ||
+        titleLower.contains('new leave application');
+
     navigatorKey.currentState?.push(
       MaterialPageRoute(
-        builder: (_) => const LeavesScreen(),
+        builder: (_) => isApprovalNotif
+            ? const ManagerApprovalsScreen()
+            : const LeavesScreen(),
       ),
     );
   }

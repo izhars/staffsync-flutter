@@ -13,6 +13,7 @@ class User {
   final String? employmentType;
   final String status;
   final ReportingManager? reportingManager;
+  final ManagerAccess? managerAccess;
   final String? gender;
   final String? bloodGroup;
   final String? weekendType;
@@ -29,6 +30,7 @@ class User {
   final int? probationPeriodMonths;
   final String? highestQualification;
   final double? totalExperienceYears;
+  final List<WorkExperienceItem> workExperience;
   final List<dynamic> documents;
   final String profilePicture;
   final bool isActive;
@@ -73,6 +75,7 @@ class User {
     this.employmentType,
     required this.status,
     this.reportingManager,
+    this.managerAccess,
     this.gender,
     this.bloodGroup,
     this.weekendType,
@@ -89,6 +92,7 @@ class User {
     this.probationPeriodMonths,
     this.highestQualification,
     this.totalExperienceYears,
+    this.workExperience = const [],
     required this.documents,
     required this.profilePicture,
     required this.isActive,
@@ -145,6 +149,12 @@ class User {
           Map<String, dynamic>.from(json['reportingManager']));
     }
 
+    ManagerAccess? managerAccess;
+    if (json['managerAccess'] != null && json['managerAccess'] is Map) {
+      managerAccess = ManagerAccess.fromJson(
+          Map<String, dynamic>.from(json['managerAccess']));
+    }
+
     // Parse socket connections - handle both formats
     List<String> socketConnections = [];
     if (json['socketConnections'] is List) {
@@ -194,6 +204,7 @@ class User {
       employmentType: json['employmentType']?.toString(),
       status: json['status']?.toString() ?? '',
       reportingManager: reportingManager,
+      managerAccess: managerAccess,
       gender: json['gender']?.toString(),
       bloodGroup: json['bloodGroup']?.toString(),
       weekendType: json['weekendType']?.toString(),
@@ -210,6 +221,12 @@ class User {
       probationPeriodMonths: (json['probationPeriodMonths'] as num?)?.toInt(),
       highestQualification: json['highestQualification']?.toString(),
       totalExperienceYears: (json['totalExperienceYears'] as num?)?.toDouble(),
+      workExperience: (json['workExperience'] is List)
+          ? (json['workExperience'] as List)
+              .whereType<Map>()
+              .map((e) => WorkExperienceItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
       documents: json['documents'] ?? [],
       profilePicture: json['profilePicture']?.toString() ?? '',
       isActive: json['isActive'] ?? false,
@@ -286,6 +303,7 @@ class User {
       'employmentType': employmentType,
       'status': status,
       'reportingManager': reportingManager?.toJson(),
+      'managerAccess': managerAccess?.toJson(),
       'gender': gender,
       'bloodGroup': bloodGroup,
       'weekendType': weekendType,
@@ -302,6 +320,7 @@ class User {
       'probationPeriodMonths': probationPeriodMonths,
       'highestQualification': highestQualification,
       'totalExperienceYears': totalExperienceYears,
+      'workExperience': workExperience.map((e) => e.toJson()).toList(),
       'documents': documents,
       'profilePicture': profilePicture,
       'isActive': isActive,
@@ -363,6 +382,7 @@ class User {
     String? employmentType,
     String? status,
     ReportingManager? reportingManager,
+    ManagerAccess? managerAccess,
     String? gender,
     String? bloodGroup,
     String? weekendType,
@@ -379,6 +399,7 @@ class User {
     int? probationPeriodMonths,
     String? highestQualification,
     double? totalExperienceYears,
+    List<WorkExperienceItem>? workExperience,
     List<dynamic>? documents,
     String? profilePicture,
     bool? isActive,
@@ -421,6 +442,7 @@ class User {
       employmentType: employmentType ?? this.employmentType,
       status: status ?? this.status,
       reportingManager: reportingManager ?? this.reportingManager,
+      managerAccess: managerAccess ?? this.managerAccess,
       gender: gender ?? this.gender,
       bloodGroup: bloodGroup ?? this.bloodGroup,
       weekendType: weekendType ?? this.weekendType,
@@ -437,6 +459,7 @@ class User {
       probationPeriodMonths: probationPeriodMonths ?? this.probationPeriodMonths,
       highestQualification: highestQualification ?? this.highestQualification,
       totalExperienceYears: totalExperienceYears ?? this.totalExperienceYears,
+      workExperience: workExperience ?? this.workExperience,
       documents: documents ?? this.documents,
       profilePicture: profilePicture ?? this.profilePicture,
       isActive: isActive ?? this.isActive,
@@ -796,6 +819,34 @@ class ReportingManager {
   }
 }
 
+class ManagerAccess {
+  final bool enabled;
+  final List<String> permissions;
+
+  const ManagerAccess({
+    this.enabled = false,
+    this.permissions = const [],
+  });
+
+  bool hasPermission(String permission) =>
+      enabled && permissions.contains(permission);
+
+  factory ManagerAccess.fromJson(Map<String, dynamic> json) {
+    final rawPerms = json['permissions'];
+    return ManagerAccess(
+      enabled: json['enabled'] == true,
+      permissions: rawPerms is List
+          ? rawPerms.map((e) => e.toString()).toList()
+          : const [],
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'permissions': permissions,
+      };
+}
+
 class EmergencyContact {
   final String name;
   final String phone;
@@ -816,6 +867,46 @@ class EmergencyContact {
     return {
       'name': name,
       'phone': phone,
+    };
+  }
+}
+
+class WorkExperienceItem {
+  final String companyName;
+  final String designation;
+  final DateTime? fromDate;
+  final DateTime? toDate;
+  final String? location;
+  final String? description;
+
+  WorkExperienceItem({
+    required this.companyName,
+    required this.designation,
+    this.fromDate,
+    this.toDate,
+    this.location,
+    this.description,
+  });
+
+  factory WorkExperienceItem.fromJson(Map<String, dynamic> json) {
+    return WorkExperienceItem(
+      companyName: json['companyName']?.toString() ?? '',
+      designation: json['designation']?.toString() ?? '',
+      fromDate: User._tryParseDate(json['fromDate']),
+      toDate: User._tryParseDate(json['toDate']),
+      location: json['location']?.toString(),
+      description: json['description']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'companyName': companyName,
+      'designation': designation,
+      'fromDate': fromDate?.toIso8601String(),
+      'toDate': toDate?.toIso8601String(),
+      'location': location,
+      'description': description,
     };
   }
 }

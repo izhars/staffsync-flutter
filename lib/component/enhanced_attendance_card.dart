@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 // ===================== DESIGN TOKENS =====================
 
@@ -112,11 +113,25 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
   final LocalAuthentication _auth = LocalAuthentication();
   bool _isAuthenticating = false;
 
+  Future<void> _triggerHapticFeedback() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final enabled = prefs.getBool('haptic_enabled') ?? true;
+      if (enabled) {
+        await HapticFeedback.mediumImpact();
+      }
+    } catch (_) {
+      // Ignore preference/haptic errors
+    }
+  }
+
   Future<void> _handleCheckIn() async {
+    await _triggerHapticFeedback();
     widget.onCheckIn?.call();
   }
 
   Future<void> _handleCheckOut() async {
+    await _triggerHapticFeedback();
     widget.onCheckOut?.call();
   }
 
@@ -728,8 +743,11 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
     required Color borderColor,
     required VoidCallback? onTap,
   }) {
-    // Filled gradient button when enabled or completed
-    final bool isFilled = isEnabled || isCompleted;
+    // Active actionable state uses solid gradient; completed state uses soft tinted pill
+    final bool isActive = isEnabled && !isCompleted;
+    final Color fgColor = isActive
+        ? Colors.white
+        : (isCompleted ? color : AttendanceDesign.textMuted);
 
     return Material(
       color: Colors.transparent,
@@ -745,26 +763,30 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
             horizontal: AttendanceDesign.sm,
           ),
           decoration: BoxDecoration(
-            gradient: isFilled
+            gradient: isActive
                 ? LinearGradient(
               colors: [
                 color,
-                color.withOpacity(0.85),
+                color.withValues(alpha: 0.85),
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
             )
                 : null,
-            color: isFilled ? null : AttendanceDesign.surfaceMuted,
+            color: isActive
+                ? null
+                : (isCompleted ? softColor : AttendanceDesign.surfaceMuted),
             borderRadius: BorderRadius.circular(AttendanceDesign.radiusSm + 2),
             border: Border.all(
-              color: isFilled ? Colors.transparent : AttendanceDesign.border,
-              width: 1,
+              color: isActive
+                  ? Colors.transparent
+                  : (isCompleted ? borderColor : AttendanceDesign.border),
+              width: isCompleted ? 1.5 : 1,
             ),
-            boxShadow: isEnabled
+            boxShadow: isActive
                 ? [
               BoxShadow(
-                color: color.withOpacity(0.3),
+                color: color.withValues(alpha: 0.3),
                 blurRadius: 14,
                 offset: const Offset(0, 6),
                 spreadRadius: -4,
@@ -782,14 +804,14 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      isFilled ? Colors.white : color,
+                      isActive ? Colors.white : color,
                     ),
                   ),
                 )
               else
                 Icon(
                   icon,
-                  color: isFilled ? Colors.white : AttendanceDesign.textMuted,
+                  color: fgColor,
                   size: 18,
                 ),
               const SizedBox(width: AttendanceDesign.sm),
@@ -797,8 +819,7 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
                 child: Text(
                   label,
                   style: TextStyle(
-                    color:
-                    isFilled ? Colors.white : AttendanceDesign.textMuted,
+                    color: fgColor,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,

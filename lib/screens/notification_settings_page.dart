@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/notification_preference.dart';
 import '../services/notification_preference_service.dart';
 import '../services/auth_service.dart';
+import '../widgets/app_empty_state.dart';
+import '../widgets/app_gradient_header.dart';
 
 // ════════════════════════════════════════════════════════════════════
 // LOCAL DESIGN SYSTEM (mirrors DashboardDesign)
@@ -312,40 +314,37 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _D.bg,
-      appBar: AppBar(
-        backgroundColor: _D.bg,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: _D.textPrimary,
-        title: const Text(
-          'Notification Settings',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 18,
-            letterSpacing: -0.3,
-            color: _D.textPrimary,
+      body: Column(
+        children: [
+          AppGradientHeader(
+            title: 'Notification Preferences',
+            subtitle: 'Customize alerts, channels & quiet hours',
+            trailing: (_pref != null && _saving)
+                ? const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    ),
+                  )
+                : null,
+            actionIcon: (_pref != null && _saving)
+                ? null
+                : Icons.notifications_active_outlined,
           ),
-        ),
-        actions: [
-          if (_pref != null && _saving)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: _D.primary,
-                ),
-              ),
-            ),
+          Expanded(
+            child: _loading
+                ? _buildLoading()
+                : _error != null
+                    ? _buildError()
+                    : _buildContent(),
+          ),
         ],
       ),
-      body: _loading
-          ? _buildLoading()
-          : _error != null
-          ? _buildError()
-          : _buildContent(),
     );
   }
 
@@ -421,75 +420,14 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
 
   // ─────────────────────── ERROR ───────────────────────
   Widget _buildError() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(_D.lg),
-        child: Container(
-          padding: const EdgeInsets.all(_D.xl),
-          decoration: BoxDecoration(
-            color: _D.surface,
-            borderRadius: BorderRadius.circular(_D.radiusLg),
-            boxShadow: _D.softShadow,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(_D.radiusMd),
-                ),
-                child: Icon(
-                  Icons.error_outline_rounded,
-                  size: 32,
-                  color: Colors.red.shade500,
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Something went wrong',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: _D.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: _D.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: _load,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text(
-                  'Retry',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _D.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(_D.radiusSm),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return AppEmptyState(
+      icon: Icons.cloud_off_rounded,
+      title: 'Something went wrong',
+      subtitle: _error ?? 'Unable to load notification preferences.',
+      accentColor: Colors.red.shade600,
+      actionLabel: 'Retry',
+      actionIcon: Icons.refresh_rounded,
+      onAction: _load,
     );
   }
 

@@ -4,10 +4,13 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:staffsync/services/notification_service.dart';
+import 'package:staffsync/services/tunnel_config_service.dart';
 import 'package:staffsync/utils/my_app_constants.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  await TunnelConfigService.fetchLatestUrl();
 
   // Lock screen orientation to Portrait
   await SystemChrome.setPreferredOrientations([

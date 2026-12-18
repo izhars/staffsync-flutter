@@ -43,6 +43,14 @@ class EmployeeService {
             'socketIds': emp['socketIds'] ?? [],
             'faceBypassUntil': emp['faceBypassUntil'],
             'faceBypassReason': emp['faceBypassReason'],
+            'dateOfJoining': emp['dateOfJoining'],
+            'employmentType': emp['employmentType'],
+            'workMode': emp['workMode'],
+            'workLocation': emp['workLocation'],
+            'highestQualification': emp['highestQualification'],
+            'totalExperienceYears': emp['totalExperienceYears'],
+            'workExperience': emp['workExperience'] ?? [],
+            'reportingManager': emp['reportingManager'],
           };
         }).toList();
       }

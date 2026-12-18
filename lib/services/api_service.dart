@@ -4,7 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../app/constants.dart';
 
 class ApiService {
-  static const String baseUrl = AppConstants.apiBaseUrl;
+  static final String baseUrl = AppConstants.apiBaseUrl;
   static const Duration timeout = AppConstants.apiTimeout;
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
 

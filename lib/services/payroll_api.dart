@@ -8,14 +8,11 @@ class PayrollService {
     try {
       final data = await _networkService.get('/payroll/my-payroll');
 
-      if (data['payrolls'] == null || data['payrolls'].isEmpty) {
-        throw ApiException(
-          message: "No payroll data found",
-          statusCode: 404,
-        );
+      if (data['payrolls'] == null || data['payrolls'] is! List) {
+        return [];
       }
 
-      return data['payrolls'];
+      return data['payrolls'] as List<dynamic>;
 
     } on ApiException {
       rethrow;

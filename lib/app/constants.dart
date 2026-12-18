@@ -1,15 +1,25 @@
-
 class AppConstants {
  static const String appName = 'Employee Management';
  static const String appVersion = '1.0.0';
 
- // API - Cloudflare Tunnel
- static const String baseUrl =
-     'https://legendary-noticed-proof-postage.trycloudflare.com';
+ // Supabase Configuration
+ static const String supabaseUrl =
+     'https://vzlkumplevtzmncglmrm.supabase.co';
 
- static const String apiBaseUrl = '$baseUrl/api';
- static const String apiBaseUrlNumber = '$baseUrl/api/plate';
- static const String socketBaseUrl = baseUrl;
+ static const String supabasePublishableKey =
+     'sb_publishable_uwhRn6397GgYA0_gt78BXg_Crb4UTYN';
+
+ // Dynamic API URL
+ static String baseUrl = 'http://192.168.1.51:7000';
+
+ static String apiBaseUrl = '$baseUrl/api';
+ static String socketBaseUrl = baseUrl;
+
+ static void updateBaseUrl(String url) {
+  baseUrl = url;
+  apiBaseUrl = '$baseUrl/api';
+  socketBaseUrl = baseUrl;
+ }
 
  // Timeout & Retry
  static const Duration apiTimeout = Duration(seconds: 30);
@@ -22,7 +32,4 @@ class AppConstants {
  // Services
  static const String olaApiKey =
      '81BdA7HuHsQVRzEShFlU0BZTyAjpmDBaxd4zBmiJ';
-
- static const String agoraAppId =
-     '0c00953da2be40cda7d04640e5c2812b';
 }

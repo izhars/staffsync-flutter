@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../../models/expense.dart';
 import '../component/expense_card.dart';
+import '../widgets/app_empty_state.dart';
 import '../services/expense_api.dart';
 import '../widgets/_full_screen_receipt.dart';
 import 'create_expense_screen.dart';
@@ -1319,70 +1320,19 @@ class _ExpenseListScreenState extends State<ExpenseListScreen>
   // EMPTY STATE
   // ===================================================================
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 104,
-              height: 104,
-              decoration: const BoxDecoration(
-                color: AppDesign.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.receipt_long_rounded,
-                size: 46,
-                color: AppDesign.primary,
-              ),
-            ),
-            const SizedBox(height: AppDesign.lg),
-            const Text(
-              'No expenses yet',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: AppDesign.textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: AppDesign.sm),
-            const Text(
-              'Tap the + button below to add your first expense',
-              style: TextStyle(
-                fontSize: 13,
-                color: AppDesign.textMuted,
-                height: 1.5,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            if (_selectedStatus != null) ...[
-              const SizedBox(height: 20),
-              TextButton.icon(
-                onPressed: () {
-                  setState(() => _selectedStatus = null);
-                  _loadExpenses(refresh: true);
-                },
-                icon: const Icon(Icons.clear_all_rounded, size: 16),
-                label: const Text(
-                  'Clear filters',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12.5,
-                  ),
-                ),
-                style: TextButton.styleFrom(
-                  foregroundColor: AppDesign.primary,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 12),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+    return AppEmptyState(
+      icon: Icons.receipt_long_rounded,
+      title: 'No expenses yet',
+      subtitle: 'Tap the + button below to add your first expense',
+      accentColor: AppDesign.primary,
+      actionLabel: _selectedStatus != null ? 'Clear filters' : null,
+      actionIcon: Icons.clear_all_rounded,
+      onAction: _selectedStatus != null
+          ? () {
+              setState(() => _selectedStatus = null);
+              _loadExpenses(refresh: true);
+            }
+          : null,
     );
   }
 

@@ -14,7 +14,7 @@ class NoInternetWidget extends StatefulWidget {
     this.onRetry,
     this.message = 'No Internet Connection',
     this.subMessage =
-        'Unable to reach StaffSync servers. Please check your Wi-Fi or mobile data and try again.',
+        'Unable to reach SCAIL HRMS servers. Please check your Wi-Fi or mobile data and try again.',
     this.imageAsset = 'assets/no_internet.png',
     this.primaryColor,
     this.backgroundColor,

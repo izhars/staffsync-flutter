@@ -1,18 +1,11 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:staffsync/screens/announcement_screen.dart';
 import 'package:staffsync/screens/celebration_screen.dart';
-import 'package:staffsync/screens/daily_task_screen.dart';
-import 'package:staffsync/screens/holiday_screen.dart';
-import 'package:staffsync/screens/leave_screen.dart';
 import 'package:staffsync/screens/onboarding_screen.dart';
-import 'package:staffsync/screens/payroll_screen.dart';
 import 'package:staffsync/screens/quotes_list_screen.dart';
-import 'package:staffsync/screens/report_screen.dart';
 import 'package:staffsync/screens/assets_screen.dart';
 import 'package:staffsync/screens/expense_list_screen.dart';
 import 'package:staffsync/screens/home_screen.dart';
-import 'package:staffsync/screens/notification_screen.dart';
 import 'package:staffsync/screens/profile_screen.dart';
 import '../screens/SettingsPage.dart';
 import '../screens/chat_home_screen.dart';
@@ -196,7 +189,7 @@ class _SidebarState extends State<Sidebar> {
       return NetworkImage(widget.avatarUrl!);
     }
 
-    return const AssetImage('assets/profile.png');
+    return null;
   }
 
   @override
@@ -278,6 +271,32 @@ class _SidebarState extends State<Sidebar> {
     );
   }
 
+  Widget _buildSidebarAvatarPlaceholder() {
+    final initial = widget.userName.trim().isNotEmpty
+        ? widget.userName.trim()[0].toUpperCase()
+        : 'U';
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFE0F2FE), Color(0xFFCCFBF1)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Center(
+        child: Text(
+          initial,
+          style: TextStyle(
+            fontSize: _isTablet ? 30 : 26,
+            fontWeight: FontWeight.w800,
+            color: SidebarDesign.primaryDark,
+            letterSpacing: -0.5,
+          ),
+        ),
+      ),
+    );
+  }
+
   // ===================== PROFILE SECTION =====================
 
   Widget _buildProfileSection() {
@@ -288,13 +307,16 @@ class _SidebarState extends State<Sidebar> {
           GestureDetector(
             onTap: _navigateToProfile,
             child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                // Avatar with gradient ring
+                // Rounded-square avatar with gradient ring
                 Container(
+                  width: _isTablet ? 96 : 84,
+                  height: _isTablet ? 96 : 84,
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
+                    borderRadius: BorderRadius.circular(_isTablet ? 24 : 22),
+                    gradient: const LinearGradient(
                       colors: [
                         SidebarDesign.primary,
                         SidebarDesign.primaryDark,
@@ -304,39 +326,35 @@ class _SidebarState extends State<Sidebar> {
                     ),
                     boxShadow: SidebarDesign.avatarShadow,
                   ),
-                  child: CircleAvatar(
-                    radius: _isTablet ? 48 : 42,
-                    backgroundColor: SidebarDesign.surface,
-                    child: CircleAvatar(
-                      radius: _isTablet ? 45 : 39,
-                      backgroundColor: SidebarDesign.primarySoft,
-                      backgroundImage: _getProfileImage(),
-                      child: _getProfileImage() == null
-                          ? Text(
-                        widget.userName.isNotEmpty
-                            ? widget.userName[0].toUpperCase()
-                            : 'U',
-                        style: TextStyle(
-                          fontSize: _isTablet ? 28 : 24,
-                          fontWeight: FontWeight.w800,
-                          color: SidebarDesign.primary,
-                          letterSpacing: -0.5,
-                        ),
-                      )
-                          : null,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: SidebarDesign.surface,
+                      borderRadius: BorderRadius.circular(_isTablet ? 21 : 19),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(_isTablet ? 19 : 17),
+                      child: _getProfileImage() != null
+                          ? Image(
+                              image: _getProfileImage()!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) =>
+                                  _buildSidebarAvatarPlaceholder(),
+                            )
+                          : _buildSidebarAvatarPlaceholder(),
                     ),
                   ),
                 ),
 
-                // Online / edit badge
+                // Edit badge
                 Positioned(
-                  right: 2,
-                  bottom: 2,
+                  right: -2,
+                  bottom: -2,
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       color: SidebarDesign.primary,
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(
                         color: SidebarDesign.surface,
                         width: 2.5,
@@ -457,42 +475,9 @@ class _SidebarState extends State<Sidebar> {
             title: "My Profile",
             onTap: _navigateToProfile,
           ),
-          _buildMenuItem(
-            icon: Icons.notifications_none_rounded,
-            title: "Notifications",
-            onTap: () => _navigateTo(const NotificationScreen()),
-          ),
 
           SizedBox(height: _isTablet ? 16 : 12),
-          _buildSectionLabel('HRMS & ATTENDANCE'),
-          _buildMenuItem(
-            icon: Icons.calendar_today_outlined,
-            title: "Attendance & Report",
-            onTap: () => _navigateTo(const ReportScreen()),
-          ),
-          _buildMenuItem(
-            icon: Icons.time_to_leave_outlined,
-            title: "Leaves & Time Off",
-            onTap: () => _navigateTo(const LeavesScreen()),
-          ),
-          _buildMenuItem(
-            icon: Icons.celebration_outlined,
-            title: "Holiday Calendar",
-            onTap: () => _navigateTo(const PremiumHolidayCalendar()),
-          ),
-          _buildMenuItem(
-            icon: Icons.receipt_long_outlined,
-            title: "Payroll & Payslips",
-            onTap: () => _navigateTo(const PayrollListScreen()),
-          ),
-
-          SizedBox(height: _isTablet ? 16 : 12),
-          _buildSectionLabel('WORK & PROJECTS'),
-          _buildMenuItem(
-            icon: Icons.task_alt_rounded,
-            title: "Daily Tasks",
-            onTap: () => _navigateTo(DailyTasksScreen()),
-          ),
+          _buildSectionLabel('WORK & TOOLS'),
           _buildMenuItem(
             icon: Icons.work_outline_rounded,
             title: "Projects",
@@ -504,8 +489,8 @@ class _SidebarState extends State<Sidebar> {
             onTap: () => _navigateTo(const ExpenseListScreen()),
           ),
           _buildMenuItem(
-            icon: Icons.chat_bubble_outline_rounded,
-            title: "Team Chat & Calls",
+            icon: Icons.groups_outlined,
+            title: "Team Directory",
             onTap: () => _navigateTo(const ChatHomeScreen()),
           ),
           _buildMenuItem(
@@ -515,7 +500,7 @@ class _SidebarState extends State<Sidebar> {
           ),
 
           SizedBox(height: _isTablet ? 16 : 12),
-          _buildSectionLabel('ORGANIZATION & CULTURE'),
+          _buildSectionLabel('ORGANIZATION & DOCS'),
           _buildMenuItem(
             icon: Icons.assignment_turned_in_outlined,
             title: "Onboarding & Docs",
@@ -525,11 +510,6 @@ class _SidebarState extends State<Sidebar> {
             icon: Icons.menu_book_outlined,
             title: "Company Policies",
             onTap: () => _navigateTo(const PolicyScreen()),
-          ),
-          _buildMenuItem(
-            icon: Icons.campaign_outlined,
-            title: "Announcements",
-            onTap: () => _navigateTo(const AnnouncementsPage()),
           ),
           _buildMenuItem(
             icon: Icons.cake_outlined,

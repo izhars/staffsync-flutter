@@ -1,5 +1,11 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:share_plus/share_plus.dart';
 import 'package:staffsync/screens/payroll_screen.dart';
 
 class SalarySlipDetailScreen extends StatelessWidget {
@@ -769,29 +775,305 @@ class SalarySlipDetailScreen extends StatelessWidget {
         .join(' ');
   }
 
-  void _shareSalarySlip(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Share functionality coming soon'),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: AppDesign.textPrimary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.radiusSm),
+  Future<File> _generateSalarySlipPdf() async {
+    final pdf = pw.Document();
+    final earnings = (payrollData['earnings'] ?? {}) as Map;
+    final deductions = (payrollData['deductions'] ?? {}) as Map;
+    final attendance = (payrollData['attendance'] ?? {}) as Map;
+    final month = payrollData['month'] ?? '';
+    final year = payrollData['year'] ?? '';
+    final status = (payrollData['status'] ?? 'unknown').toString().toUpperCase();
+    final transactionId = payrollData['transactionId']?.toString() ?? 'N/A';
+    final paymentDate = payrollData['paymentDate'] != null
+        ? _formatDate(payrollData['paymentDate'])
+        : 'N/A';
+    final netSalary = _toNum(payrollData['netSalary']);
+
+    final employee = (payrollData['employee'] ?? {}) as Map;
+    final empName = employee['fullName']?.toString() ??
+        '${employee['firstName'] ?? ''} ${employee['lastName'] ?? ''}'.trim();
+    final empId = employee['employeeId']?.toString() ?? '';
+
+    final earningItems =
+        earnings.entries.where((e) => e.key != 'total').toList();
+    final deductionItems =
+        deductions.entries.where((e) => e.key != 'total').toList();
+
+    pw.Widget rowItem(String label, String value, {bool bold = false}) {
+      return pw.Padding(
+        padding: const pw.EdgeInsets.symmetric(vertical: 3),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text(
+              label,
+              style: pw.TextStyle(
+                fontSize: 10.5,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+            ),
+            pw.Text(
+              value,
+              style: pw.TextStyle(
+                fontSize: 10.5,
+                fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    pdf.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(28),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(16),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#0F766E'),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        'SCAIL HRMS Salary Slip',
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 18,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        'Pay Period: $month / $year',
+                        style: const pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.white,
+                      borderRadius: pw.BorderRadius.circular(4),
+                    ),
+                    child: pw.Text(
+                      status,
+                      style: pw.TextStyle(
+                        color: PdfColor.fromHex('#0F766E'),
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (empName.isNotEmpty || empId.isNotEmpty) ...[
+              pw.SizedBox(height: 14),
+              pw.Text(
+                'Employee: ${empName.isEmpty ? empId : '$empName ($empId)'}',
+                style: pw.TextStyle(
+                  fontSize: 11,
+                  fontWeight: pw.FontWeight.bold,
+                ),
+              ),
+            ],
+            pw.SizedBox(height: 16),
+            pw.Text(
+              'Earnings Breakdown',
+              style: pw.TextStyle(
+                fontSize: 12.5,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColor.fromHex('#059669'),
+              ),
+            ),
+            pw.Divider(),
+            if (earningItems.isEmpty)
+              rowItem('No earnings items', 'Rs. 0.00')
+            else
+              ...earningItems.map(
+                (e) => rowItem(
+                  _formatLabel(e.key.toString()),
+                  'Rs. ${_toNum(e.value).toStringAsFixed(2)}',
+                ),
+              ),
+            pw.Divider(),
+            rowItem(
+              'Total Earnings',
+              'Rs. ${_toNum(earnings['total']).toStringAsFixed(2)}',
+              bold: true,
+            ),
+            pw.SizedBox(height: 14),
+            pw.Text(
+              'Deductions',
+              style: pw.TextStyle(
+                fontSize: 12.5,
+                fontWeight: pw.FontWeight.bold,
+                color: PdfColor.fromHex('#DC2626'),
+              ),
+            ),
+            pw.Divider(),
+            if (deductionItems.isEmpty)
+              rowItem('No deductions', 'Rs. 0.00')
+            else
+              ...deductionItems.map(
+                (e) => rowItem(
+                  _formatLabel(e.key.toString()),
+                  'Rs. ${_toNum(e.value).toStringAsFixed(2)}',
+                ),
+              ),
+            pw.Divider(),
+            rowItem(
+              'Total Deductions',
+              'Rs. ${_toNum(deductions['total']).toStringAsFixed(2)}',
+              bold: true,
+            ),
+            pw.SizedBox(height: 14),
+            pw.Text(
+              'Attendance Summary',
+              style: pw.TextStyle(
+                fontSize: 12.5,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            pw.Divider(),
+            rowItem('Total Working Days', '${attendance['workDays'] ?? 0}'),
+            rowItem('Present Days', '${attendance['presentDays'] ?? 0}'),
+            rowItem('Absent Days', '${attendance['absentDays'] ?? 0}'),
+            rowItem('Leave Days', '${attendance['leaveDays'] ?? 0}'),
+            rowItem('Half Days', '${attendance['halfDays'] ?? 0}'),
+            pw.SizedBox(height: 14),
+            pw.Text(
+              'Payment Details',
+              style: pw.TextStyle(
+                fontSize: 12.5,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            pw.Divider(),
+            rowItem('Transaction ID', transactionId),
+            rowItem('Payment Date', paymentDate),
+            pw.SizedBox(height: 18),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(14),
+              decoration: pw.BoxDecoration(
+                color: PdfColor.fromHex('#F0FDFA'),
+                border: pw.Border.all(color: PdfColor.fromHex('#0F766E')),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(
+                    'NET SALARY RECEIVED',
+                    style: pw.TextStyle(
+                      fontSize: 12,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColor.fromHex('#0F766E'),
+                    ),
+                  ),
+                  pw.Text(
+                    'Rs. ${netSalary.toStringAsFixed(2)}',
+                    style: pw.TextStyle(
+                      fontSize: 16,
+                      fontWeight: pw.FontWeight.bold,
+                      color: PdfColor.fromHex('#0F766E'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            pw.Spacer(),
+            pw.Text(
+              'This is an electronically generated document from SCAIL HRMS.',
+              style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600),
+            ),
+          ],
         ),
       ),
     );
+
+    final dir = await getApplicationDocumentsDirectory();
+    final safeMonth = month.toString().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '');
+    final safeYear = year.toString().replaceAll(RegExp(r'[^0-9]'), '');
+    final file = File('${dir.path}/salary_slip_${safeMonth}_$safeYear.pdf');
+    await file.writeAsBytes(await pdf.save());
+    return file;
   }
 
-  void _downloadSalarySlip(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('Download functionality coming soon'),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: AppDesign.textPrimary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppDesign.radiusSm),
+  Future<void> _shareSalarySlip(BuildContext context) async {
+    try {
+      final file = await _generateSalarySlipPdf();
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          text:
+              'Salary Slip (${payrollData['month'] ?? ''}/${payrollData['year'] ?? ''})',
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to share salary slip: $e'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppDesign.absent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDesign.radiusSm),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _downloadSalarySlip(BuildContext context) async {
+    try {
+      final file = await _generateSalarySlipPdf();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Salary slip PDF saved'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppDesign.present,
+          action: SnackBarAction(
+            label: 'Open',
+            textColor: Colors.white,
+            onPressed: () => OpenFilex.open(file.path),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDesign.radiusSm),
+          ),
+        ),
+      );
+      await OpenFilex.open(file.path);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to download salary slip: $e'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppDesign.absent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDesign.radiusSm),
+          ),
+        ),
+      );
+    }
   }
 }

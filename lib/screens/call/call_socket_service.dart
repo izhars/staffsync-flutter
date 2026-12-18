@@ -214,6 +214,7 @@ class CallSocketService {
       _callSocket.on('room-error', (data) {
         final errorData = Map<String, dynamic>.from(data);
         print('💥 [CallSocketService] Room error: ${errorData['message']}');
+        onRoomError?.call(errorData);
         onError?.call(errorData['message'] ?? 'Room error');
       });
 
@@ -332,6 +333,7 @@ class CallSocketService {
     }
 
     print('🏠 [CallSocketService] Creating room: $roomId');
+    _currentRoomId = roomId;
     _callSocket.emit('create-room', {
       'roomId': roomId,
       'metadata': metadata ?? {
@@ -349,6 +351,7 @@ class CallSocketService {
     }
 
     print('🚪 [CallSocketService] Joining room: $roomId');
+    _currentRoomId = roomId;
     _callSocket.emit('join-room', {
       'roomId': roomId,
       'metadata': {
@@ -376,6 +379,9 @@ class CallSocketService {
       'roomId': targetRoomId,
       'reason': reason,
     });
+    if (_currentRoomId == targetRoomId) {
+      _currentRoomId = null;
+    }
   }
 
   void onEvent(String eventName, Function(dynamic) handler) {

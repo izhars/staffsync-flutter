@@ -1,5 +1,7 @@
 // lib/models/employee.dart
 
+import 'user.dart';
+
 class Employee {
   // ---------- Core identity ----------
   final String id;            // maps to MongoDB _id
@@ -32,6 +34,16 @@ class Employee {
   final bool isActive;
   final bool isAvailable;
 
+  // ---------- Extended Profile ----------
+  final DateTime? dateOfJoining;
+  final String? employmentType;
+  final String? workMode;
+  final String? workLocation;
+  final String? highestQualification;
+  final double? totalExperienceYears;
+  final List<WorkExperienceItem> workExperience;
+  final String? reportingManagerName;
+
   const Employee({
     required this.id,
     required this.employeeId,
@@ -50,6 +62,14 @@ class Employee {
     this.fcmToken = const [],
     required this.isActive,
     required this.isAvailable,
+    this.dateOfJoining,
+    this.employmentType,
+    this.workMode,
+    this.workLocation,
+    this.highestQualification,
+    this.totalExperienceYears,
+    this.workExperience = const [],
+    this.reportingManagerName,
   });
 
   // ============================================================
@@ -61,6 +81,11 @@ class Employee {
     dept is Map ? _str(dept['name']) ?? '' : _str(dept) ?? '';
     final departmentId =
     dept is Map ? _str(dept['_id']) ?? '' : _str(json['department_id']) ?? '';
+    final rm = json['reportingManager'];
+    final rmName = rm is Map
+        ? '${_str(rm['firstName']) ?? ''} ${_str(rm['lastName']) ?? ''}'.trim()
+        : null;
+    final doj = _date(json['dateOfJoining']) ?? _date(json['hire_date']);
 
     return Employee(
       // Mongo uses _id; accept either
@@ -77,12 +102,23 @@ class Employee {
       departmentId: departmentId,
       department: departmentName,
       profilePicture: _str(json['profilePicture']),
-      hireDate: _date(json['dateOfJoining']) ??
-          _date(json['hire_date']) ??
-          DateTime.now(),
+      hireDate: doj ?? DateTime.now(),
       fcmToken: _strList(json['fcmToken']),
       isActive: json['isActive'] ?? json['is_active'] ?? true,
       isAvailable: json['isAvailable'] ?? true,
+      dateOfJoining: doj,
+      employmentType: _str(json['employmentType']),
+      workMode: _str(json['workMode']),
+      workLocation: _str(json['workLocation']),
+      highestQualification: _str(json['highestQualification']),
+      totalExperienceYears: (json['totalExperienceYears'] as num?)?.toDouble(),
+      workExperience: (json['workExperience'] is List)
+          ? (json['workExperience'] as List)
+              .whereType<Map>()
+              .map((e) => WorkExperienceItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+          : const [],
+      reportingManagerName: (rmName != null && rmName.isNotEmpty) ? rmName : null,
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:staffsync/screens/task_details_screen.dart';
 import '../services/task_api.dart';
+import '../widgets/app_empty_state.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
 class TaskDesign {
@@ -1149,75 +1150,12 @@ class _EmployeeTasksScreenState extends State<EmployeeTasksScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Padding(
-      padding: const EdgeInsets.all(TaskDesign.xl),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 88,
-            height: 88,
-            decoration: const BoxDecoration(
-              color: TaskDesign.primarySoft,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.task_alt_rounded,
-              color: TaskDesign.primary,
-              size: 42,
-            ),
-          ),
-          const SizedBox(height: TaskDesign.lg),
-          const Text(
-            'No Tasks Assigned',
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: TaskDesign.textPrimary,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: TaskDesign.sm),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: TaskDesign.lg),
-            child: Text(
-              "You're all caught up! Enjoy some free time or check back later for new tasks.",
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: TaskDesign.textSecondary,
-                height: 1.5,
-                fontWeight: FontWeight.w500,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: TaskDesign.lg),
-          OutlinedButton.icon(
-            onPressed: () => fetchTasks(),
-            icon: const Icon(Icons.refresh_rounded, size: 16),
-            label: const Text('Refresh'),
-            style: OutlinedButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(TaskDesign.radiusMd),
-              ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: TaskDesign.lg,
-                vertical: TaskDesign.sm + 4,
-              ),
-              side: const BorderSide(
-                color: TaskDesign.primary,
-                width: 1.5,
-              ),
-              foregroundColor: TaskDesign.primary,
-              textStyle: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.1,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return AppEmptyState(
+      icon: Icons.task_alt_rounded,
+      title: 'No Tasks Assigned',
+      subtitle:
+      "You're all caught up! Enjoy some free time or check back later for new tasks.",
+      accentColor: TaskDesign.primary,
     );
   }
 

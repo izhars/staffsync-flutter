@@ -108,6 +108,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
   bool _isDeclining = false;
   bool _isDisposed = false;
   StreamSubscription? _notificationSubscription;
+  StreamSubscription? _openedAppSubscription;
   StreamSubscription<Map<String, dynamic>>? _callTerminationSubscription;
 
   bool _callEndedByOther = false;
@@ -163,7 +164,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
           _handleCallTerminationNotification(message.data);
         });
 
-    FirebaseMessaging.onMessageOpenedApp.listen((message) {
+    _openedAppSubscription = FirebaseMessaging.onMessageOpenedApp.listen((message) {
       if (_isDisposed) return;
       _handleCallTerminationNotification(message.data);
     });
@@ -513,6 +514,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     _timeoutTimer?.cancel();
     _ringTimer?.cancel();
     _notificationSubscription?.cancel();
+    _openedAppSubscription?.cancel();
     _callTerminationSubscription?.cancel();
 
     _notificationManager
@@ -1011,6 +1013,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     _timeoutTimer?.cancel();
     _ringTimer?.cancel();
     _notificationSubscription?.cancel();
+    _openedAppSubscription?.cancel();
     _callTerminationSubscription?.cancel();
 
     if (!_hasTrackedMissedCall &&

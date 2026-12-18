@@ -1,7 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../models/user.dart';
+import '../services/auth_service.dart';
+import '../services/call_service.dart';
+import '../services/chat_service.dart';
 import '../services/employee_service.dart';
+import 'call/call_screen.dart';
+import 'chat_connection_screen.dart';
+import 'ticket/create_ticket_screen.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
 class SupportDesign {
@@ -70,13 +79,25 @@ class SupportScreen extends StatefulWidget {
 
 class _SupportScreenState extends State<SupportScreen> {
   final EmployeeService _employeeService = EmployeeService();
+  final ChatService _chatService = ChatService();
+  final CallService _callService = CallService();
+  final AuthService _authService = AuthService();
+  final TextEditingController _searchController = TextEditingController();
+
   late Future<List<Map<String, dynamic>>> _futureHRs;
   bool _showAvailableOnly = true;
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _futureHRs = _employeeService.getAllHRs();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   void _refreshHRs() {
@@ -108,9 +129,20 @@ class _SupportScreenState extends State<SupportScreen> {
                 ? (availableCount / totalCount * 100).round()
                 : 0;
 
-            final filteredHRs = _showAvailableOnly
-                ? hrs.where((hr) => hr['isAvailable'] == true).toList()
-                : [...hrs];
+            final query = _searchQuery.trim().toLowerCase();
+            final filteredHRs = hrs.where((hr) {
+              if (_showAvailableOnly && hr['isAvailable'] != true) {
+                return false;
+              }
+              if (query.isEmpty) return true;
+              final name = '${hr['firstName'] ?? ''} ${hr['lastName'] ?? ''}'
+                  .toLowerCase();
+              final desig = (hr['designation'] ?? '').toString().toLowerCase();
+              final email = (hr['email'] ?? '').toString().toLowerCase();
+              return name.contains(query) ||
+                  desig.contains(query) ||
+                  email.contains(query);
+            }).toList();
 
             filteredHRs.sort((a, b) {
               if (a['isAvailable'] != b['isAvailable']) {
@@ -369,8 +401,58 @@ class _SupportScreenState extends State<SupportScreen> {
         SupportDesign.md,
         SupportDesign.sm,
       ),
-      child: Row(
+      child: Column(
         children: [
+          TextField(
+            controller: _searchController,
+            onChanged: (v) => setState(() => _searchQuery = v),
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: SupportDesign.textPrimary,
+            ),
+            decoration: InputDecoration(
+              hintText: 'Search HR by name, role, or email...',
+              hintStyle: const TextStyle(
+                fontSize: 13,
+                color: SupportDesign.textMuted,
+              ),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 19,
+                color: SupportDesign.textMuted,
+              ),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                  : null,
+              filled: true,
+              fillColor: SupportDesign.surface,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 10,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(SupportDesign.radiusMd),
+                borderSide: const BorderSide(color: SupportDesign.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(SupportDesign.radiusMd),
+                borderSide: const BorderSide(color: SupportDesign.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(SupportDesign.radiusMd),
+                borderSide: const BorderSide(color: SupportDesign.primary),
+              ),
+            ),
+          ),
+          const SizedBox(height: SupportDesign.sm + 2),
+          Row(
+            children: [
           // Segmented toggle
           Expanded(
             child: Container(
@@ -436,6 +518,8 @@ class _SupportScreenState extends State<SupportScreen> {
               ],
             ),
           ),
+        ],
+      ),
         ],
       ),
     );
@@ -659,10 +743,63 @@ class _SupportScreenState extends State<SupportScreen> {
                 ),
               ),
 
-              // Chat button
-              const SizedBox(width: SupportDesign.sm + 2),
+              // Direct actions: Email, Call, Chat
+              const SizedBox(width: SupportDesign.sm),
+              if (email.isNotEmpty) ...[
+                _buildActionIconBtn(
+                  icon: Icons.mail_outline_rounded,
+                  tooltip: 'Email $email',
+                  onTap: () => _contactByEmail(email),
+                ),
+                const SizedBox(width: 6),
+              ],
+              if (isAvailable) ...[
+                _buildActionIconBtn(
+                  icon: Icons.call_rounded,
+                  tooltip: 'Audio Call',
+                  color: SupportDesign.success,
+                  softBg: SupportDesign.successSoft,
+                  borderColor: SupportDesign.successBorder,
+                  onTap: () => _startAudioCall(hr),
+                ),
+                const SizedBox(width: 6),
+              ],
               _buildChatButton(isAvailable, hr),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionIconBtn({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+    Color? color,
+    Color? softBg,
+    Color? borderColor,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: softBg ?? SupportDesign.surfaceMuted,
+        borderRadius: BorderRadius.circular(SupportDesign.radiusSm),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(SupportDesign.radiusSm),
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 44,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(SupportDesign.radiusSm),
+              border: Border.all(color: borderColor ?? SupportDesign.border),
+            ),
+            child: Icon(
+              icon,
+              size: 18,
+              color: color ?? SupportDesign.textSecondary,
+            ),
           ),
         ),
       ),
@@ -1007,24 +1144,50 @@ class _SupportScreenState extends State<SupportScreen> {
   }
 
   Widget _buildNoResultsState() {
-    return _buildStateShell(
-      icon: Icons.search_off_rounded,
-      iconColor: SupportDesign.primary,
-      iconBg: SupportDesign.primarySoft,
-      iconBorder: SupportDesign.primaryLight,
-      title: _showAvailableOnly
-          ? 'No Available HR Staff'
-          : 'No HR Staff Found',
-      message: _showAvailableOnly
-          ? 'All HR team members are currently busy or offline.\nTry again later.'
-          : 'Check your connection and try refreshing.',
-      actionLabel:
-      _showAvailableOnly ? 'Show All HR' : 'Show Available Only',
-      actionIcon: _showAvailableOnly
-          ? Icons.people_rounded
-          : Icons.check_circle_rounded,
-      onAction: () => setState(() => _showAvailableOnly = !_showAvailableOnly),
-      outlined: true,
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _buildStateShell(
+          icon: Icons.search_off_rounded,
+          iconColor: SupportDesign.primary,
+          iconBg: SupportDesign.primarySoft,
+          iconBorder: SupportDesign.primaryLight,
+          title: _showAvailableOnly
+              ? 'No Available HR Staff'
+              : 'No HR Staff Found',
+          message: _showAvailableOnly
+              ? 'All HR team members are currently busy or offline.\nTry showing all HR or raise a support ticket.'
+              : 'No HR contacts matched your search.',
+          actionLabel:
+              _showAvailableOnly ? 'Show All HR' : 'Clear Search',
+          actionIcon: _showAvailableOnly
+              ? Icons.people_rounded
+              : Icons.clear_all_rounded,
+          onAction: () {
+            if (_showAvailableOnly) {
+              setState(() => _showAvailableOnly = false);
+            } else {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            }
+          },
+          outlined: true,
+        ),
+        TextButton.icon(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const CreateTicketScreen(initialCategory: 'HR'),
+            ),
+          ),
+          icon: const Icon(Icons.confirmation_number_outlined, size: 17),
+          label: const Text(
+            'Raise a Support Ticket Instead',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          style: TextButton.styleFrom(foregroundColor: SupportDesign.primary),
+        ),
+      ],
     );
   }
 
@@ -1152,38 +1315,146 @@ class _SupportScreenState extends State<SupportScreen> {
 
   // ===================== NAVIGATION =====================
 
-  void _navigateToChat(Map<String, dynamic> hr) {
-    debugPrint('📦 Full HR object: $hr');
-    final userId = hr['_id'] ?? hr['id'];
-    final firstName = hr['firstName'] ?? '';
-    final lastName = hr['lastName'] ?? '';
+  Future<void> _contactByEmail(String email) async {
+    await Clipboard.setData(ClipboardData(text: email));
+    final uri = Uri(scheme: 'mailto', path: email);
+    try {
+      final launched = await launchUrl(uri);
+      if (launched) return;
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Copied email: $email'),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SupportDesign.radiusSm),
+        ),
+      ),
+    );
+  }
 
-    if (userId == null || userId.isEmpty) {
-      debugPrint('❌ Error: HR ID is null or empty');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text(
-            'Cannot start chat: HR ID is missing',
-            style: TextStyle(fontWeight: FontWeight.w700),
+  Future<void> _startAudioCall(Map<String, dynamic> hr) async {
+    final userId = (hr['_id'] ?? hr['id'] ?? '').toString();
+    final fullName =
+        '${hr['firstName'] ?? ''} ${hr['lastName'] ?? ''}'.trim();
+    if (userId.isEmpty) return;
+
+    try {
+      final results = await Future.wait<dynamic>([
+        _authService.getToken(),
+        _callService.startCall(userId, 'audio'),
+      ]);
+      final token = (results[0] as String?) ?? '';
+      final response = results[1] as Map<String, dynamic>?;
+      if (!mounted) return;
+
+      if (response == null || response['success'] != true) {
+        _showErrorSnack('Failed to start audio call');
+        return;
+      }
+
+      unawaited(_callService.trackCallStart(userId, callType: 'audio'));
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SimpleCallScreen(
+            token: token,
+            roomId: response['roomId'] as String,
+            callId: response['callId'] as String,
+            isCaller: true,
+            callType: 'audio',
+            targetUserName: fullName.isEmpty ? 'HR Support' : fullName,
+            targetUserId: userId,
+            onCallEnd: (duration) async {
+              await _callService.trackCallEnd(userId, callDuration: duration);
+            },
           ),
-          backgroundColor: SupportDesign.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(SupportDesign.radiusSm),
-          ),
-          margin: const EdgeInsets.all(SupportDesign.md),
         ),
       );
+    } catch (e) {
+      if (mounted) _showErrorSnack('Unable to start call: $e');
+    }
+  }
+
+  void _showErrorSnack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg, style: const TextStyle(fontWeight: FontWeight.w700)),
+        backgroundColor: SupportDesign.danger,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(SupportDesign.radiusSm),
+        ),
+        margin: const EdgeInsets.all(SupportDesign.md),
+      ),
+    );
+  }
+
+  Future<void> _navigateToChat(Map<String, dynamic> hr) async {
+    final userId = (hr['_id'] ?? hr['id'] ?? '').toString();
+    final firstName = (hr['firstName'] ?? '').toString();
+    final lastName = (hr['lastName'] ?? '').toString();
+
+    if (userId.isEmpty) {
+      _showErrorSnack('Cannot start chat: HR ID is missing');
       return;
     }
 
-    debugPrint('📨 Navigating to chat with: $userId | $firstName $lastName');
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(color: SupportDesign.primary),
+      ),
+    );
 
-    // Navigator.push(
-    //   context,
-    //   MaterialPageRoute(
-    //     builder: (_) => ChatScreen(targetUser: hr),
-    //   ),
-    // );
+    try {
+      if (!_chatService.isConnected) {
+        await _chatService.initSocket();
+      }
+      final conversation = await _chatService.getOrCreateConversation(userId);
+      if (!mounted) return;
+      Navigator.pop(context); // dismiss loading
+
+      final fullName = '$firstName $lastName'.trim();
+      final otherUser = User(
+        id: userId,
+        employeeId: (hr['employeeId'] ?? '').toString(),
+        firstName: firstName,
+        lastName: lastName,
+        fullName: fullName.isEmpty ? 'HR Support' : fullName,
+        email: (hr['email'] ?? '').toString(),
+        phone: (hr['phone'] ?? '').toString(),
+        role: (hr['role'] ?? 'hr_admin').toString(),
+        designation: (hr['designation'] ?? '').toString(),
+        profilePicture: (hr['profilePicture'] ?? '').toString(),
+        status: 'active',
+        isActive: true,
+        isVerified: true,
+        documents: const [],
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      if (conversation != null) {
+        _chatService.markConversationRead(conversation.id);
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatScreen(
+            otherUser: otherUser,
+            conversationId: conversation?.id,
+            chatService: _chatService,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context);
+      _showErrorSnack('Failed to open chat: $e');
+    }
   }
 }

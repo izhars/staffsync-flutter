@@ -130,11 +130,12 @@ class ChatService {
       final data = jsonDecode(responseString);
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        if (data['success'] == true) {
-          return Group.fromJson(data['data']);
+        if (data is Map && data['success'] == true && data['data'] is Map) {
+          return Group.fromJson(Map<String, dynamic>.from(data['data']));
         }
       } else {
-        throw Exception(data['message'] ?? 'Failed to create group');
+        final errMsg = data is Map ? data['message'] : null;
+        throw Exception(errMsg ?? 'Failed to create group');
       }
       return null;
     } catch (e) {

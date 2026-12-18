@@ -126,9 +126,6 @@ class _AwardScreenState extends State<AwardScreen>
                       iconBorder: AwardDesign.dangerBorder,
                       title: 'Unable to Load',
                       message: snapshot.error.toString(),
-                      actionLabel: 'Try Again',
-                      actionIcon: Icons.refresh_rounded,
-                      onAction: _refreshAwards,
                     ),
                   ),
                 ],
@@ -158,9 +155,6 @@ class _AwardScreenState extends State<AwardScreen>
                     title: 'No Awards Yet',
                     message:
                     'Keep up the great work!\nYour achievements will appear here.',
-                    actionLabel: 'Refresh',
-                    actionIcon: Icons.refresh_rounded,
-                    onAction: _refreshAwards,
                   )
                       : RefreshIndicator(
                     color: AwardDesign.primary,
@@ -622,9 +616,6 @@ class _AwardScreenState extends State<AwardScreen>
     required Color iconBorder,
     required String title,
     required String message,
-    required String actionLabel,
-    required IconData actionIcon,
-    required VoidCallback onAction,
   }) {
     return Center(
       child: Padding(
@@ -663,31 +654,6 @@ class _AwardScreenState extends State<AwardScreen>
                 color: AwardDesign.textMuted,
                 fontWeight: FontWeight.w500,
                 height: 1.5,
-              ),
-            ),
-            const SizedBox(height: AwardDesign.lg),
-            SizedBox(
-              height: 46,
-              child: ElevatedButton.icon(
-                onPressed: onAction,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AwardDesign.primary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: AwardDesign.lg),
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                    BorderRadius.circular(AwardDesign.radiusMd),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.1,
-                  ),
-                ),
-                icon: Icon(actionIcon, size: 18),
-                label: Text(actionLabel),
               ),
             ),
           ],

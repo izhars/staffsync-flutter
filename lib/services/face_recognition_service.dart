@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -5,21 +6,56 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image/image.dart' as img;
 import 'package:tflite_flutter/tflite_flutter.dart';
 
-/// One captured frame: identity embedding + (optional) anti-spoof score.
+/// Quality metrics for a single captured face crop.
+class FaceQualityReport {
+  final bool isAcceptable;
+  final String? rejectionReason;
+  final double sharpness;
+  final double brightness;
+  final double contrast;
+  final double rollAngle;
+  final double yawAngle;
+  final double pitchAngle;
+  final double qualityScore; // 0..1
+
+  const FaceQualityReport({
+    required this.isAcceptable,
+    this.rejectionReason,
+    required this.sharpness,
+    required this.brightness,
+    required this.contrast,
+    required this.rollAngle,
+    required this.yawAngle,
+    required this.pitchAngle,
+    required this.qualityScore,
+  });
+}
+
+/// One captured frame: identity embedding + anti-spoof + quality telemetry.
 class FaceSample {
   final List<double> embedding;
 
   /// Probability that the face is a real, live face (0..1).
-  /// null when the anti-spoof model isn't available or failed to run.
+  /// Combines MiniFASNet (when present) with passive texture/glare heuristics.
   final double? liveScore;
 
-  const FaceSample(this.embedding, this.liveScore);
+  final FaceQualityReport quality;
+  final int inferenceMs;
+
+  const FaceSample({
+    required this.embedding,
+    required this.liveScore,
+    required this.quality,
+    required this.inferenceMs,
+  });
 }
 
 class FaceRecognitionService {
   static Interpreter? _cachedInterpreter;
   static Interpreter? _cachedSpoofInterpreter;
   static bool _staticLoaded = false;
+  static int _inputSize = 112;
+  static int _embeddingSize = 192;
 
   Interpreter get _interpreter => _cachedInterpreter!;
   Interpreter? get _spoofInterpreter => _cachedSpoofInterpreter;
@@ -29,34 +65,61 @@ class FaceRecognitionService {
       performanceMode: FaceDetectorMode.accurate,
       enableLandmarks: true,
       enableClassification: true,
-      enableTracking: true, // needed to detect a face swap mid-enrollment
+      enableTracking: true,
       minFaceSize: 0.15,
     ),
   );
 
-  static const int _inputSize = 112;
   bool get isLoaded => _staticLoaded;
+  int get embeddingSize => _embeddingSize;
 
-  // --- Anti-spoof (Silent-Face MiniFASNet) ---------------------------------
-  // Put the converted model at this asset path and list it in pubspec.yaml.
+  // --- Anti-spoof (Silent-Face MiniFASNet, optional) -------------------------
   static const String _spoofAsset = 'assets/models/anti_spoof.tflite';
   static const int _spoofSize = 80;
-  // 2.7 for MiniFASNetV2, 4.0 for MiniFASNetV1SE.
   static const double _spoofCropScale = 2.7;
-  // Output classes are [other, real, spoof] (or [spoof, real]) -> index 1.
   static const int _spoofRealIndex = 1;
+
+  // --- Quality thresholds ----------------------------------------------------
+  static const double minSharpness = 18.0; // Laplacian variance on 112x112 luma
+  static const double minBrightness = 42.0; // 0..255
+  static const double maxBrightness = 228.0; // 0..255
+  static const double minContrast = 18.0; // luma std dev
+
+  // Canonical ArcFace / MobileFaceNet 112x112 landmark targets (in pixels)
+  static const double _refLeftEyeX = 38.2946;
+  static const double _refLeftEyeY = 51.6963;
+  static const double _refRightEyeX = 73.5318;
+  static const double _refRightEyeY = 51.5014;
 
   bool get antiSpoofAvailable => _cachedSpoofInterpreter != null;
 
   Future<void> loadModel() async {
     if (_staticLoaded && _cachedInterpreter != null) return;
-    _cachedInterpreter = await Interpreter.fromAsset('assets/models/mobilefacenet.tflite');
+
+    final options = InterpreterOptions()..threads = Platform.isAndroid ? 2 : 2;
+    _cachedInterpreter = await Interpreter.fromAsset(
+      'assets/models/mobilefacenet.tflite',
+      options: options,
+    );
     _staticLoaded = true;
 
     final inTensor = _cachedInterpreter!.getInputTensor(0);
     final outTensor = _cachedInterpreter!.getOutputTensor(0);
-    print('MODEL INPUT: shape=${inTensor.shape} type=${inTensor.type}');
-    print('MODEL OUTPUT: shape=${outTensor.shape} type=${outTensor.type}');
+    if (inTensor.shape.length >= 3 && inTensor.shape[1] > 0) {
+      _inputSize = inTensor.shape[1];
+    }
+    if (outTensor.shape.isNotEmpty && outTensor.shape.last > 0) {
+      _embeddingSize = outTensor.shape.last;
+    }
+
+    if (kDebugMode) {
+      debugPrint(
+        'MOBILEFACENET INPUT: shape=${inTensor.shape} type=${inTensor.type}',
+      );
+      debugPrint(
+        'MOBILEFACENET OUTPUT: shape=${outTensor.shape} type=${outTensor.type}',
+      );
+    }
 
     await _loadSpoofModel();
   }
@@ -64,106 +127,412 @@ class FaceRecognitionService {
   Future<void> _loadSpoofModel() async {
     if (_cachedSpoofInterpreter != null) return;
     try {
-      _cachedSpoofInterpreter = await Interpreter.fromAsset(_spoofAsset);
-      final i = _cachedSpoofInterpreter!.getInputTensor(0);
-      final o = _cachedSpoofInterpreter!.getOutputTensor(0);
-      print('SPOOF INPUT: shape=${i.shape} type=${i.type}');
-      print('SPOOF OUTPUT: shape=${o.shape} type=${o.type}');
-    } catch (e) {
+      final options = InterpreterOptions()..threads = 2;
+      _cachedSpoofInterpreter = await Interpreter.fromAsset(
+        _spoofAsset,
+        options: options,
+      );
+    } catch (_) {
       _cachedSpoofInterpreter = null;
-      print('WARNING: anti-spoof model not loaded ($e). Spoof check is OFF.');
     }
   }
 
-  /// Detect a face from a camera image.
+  /// Detect the largest face from an ML Kit [InputImage].
   Future<Face?> detectFace(InputImage inputImage) async {
     final faces = await _detector.processImage(inputImage);
     if (faces.isEmpty) return null;
 
-    faces.sort((a, b) =>
-        (b.boundingBox.width * b.boundingBox.height)
-            .compareTo(a.boundingBox.width * a.boundingBox.height));
+    faces.sort(
+      (a, b) => (b.boundingBox.width * b.boundingBox.height)
+          .compareTo(a.boundingBox.width * a.boundingBox.height),
+    );
     return faces.first;
   }
 
-  /// Embedding only (used by punch-in).
+  /// Validates that required facial landmarks exist and head roll/tilt is within bounds.
+  FaceQualityReport evaluatePoseAndLandmarks(
+    Face face, {
+    double maxYaw = 20.0,
+    double maxPitch = 18.0,
+    double maxRoll = 15.0,
+  }) {
+    final yaw = (face.headEulerAngleY ?? 0.0).toDouble();
+    final pitch = (face.headEulerAngleX ?? 0.0).toDouble();
+    final roll = (face.headEulerAngleZ ?? 0.0).toDouble();
+
+    final leftEye = face.landmarks[FaceLandmarkType.leftEye]?.position;
+    final rightEye = face.landmarks[FaceLandmarkType.rightEye]?.position;
+    final nose = face.landmarks[FaceLandmarkType.noseBase]?.position;
+
+    if (leftEye == null || rightEye == null || nose == null) {
+      return FaceQualityReport(
+        isAcceptable: false,
+        rejectionReason: 'Keep your full face clearly visible',
+        sharpness: 0,
+        brightness: 0,
+        contrast: 0,
+        rollAngle: roll,
+        yawAngle: yaw,
+        pitchAngle: pitch,
+        qualityScore: 0,
+      );
+    }
+
+    if (roll.abs() > maxRoll) {
+      return FaceQualityReport(
+        isAcceptable: false,
+        rejectionReason: 'Keep your head level (avoid tilting)',
+        sharpness: 0,
+        brightness: 0,
+        contrast: 0,
+        rollAngle: roll,
+        yawAngle: yaw,
+        pitchAngle: pitch,
+        qualityScore: 0,
+      );
+    }
+
+    if (yaw.abs() > maxYaw || pitch.abs() > maxPitch) {
+      return FaceQualityReport(
+        isAcceptable: false,
+        rejectionReason: 'Look straight at the camera',
+        sharpness: 0,
+        brightness: 0,
+        contrast: 0,
+        rollAngle: roll,
+        yawAngle: yaw,
+        pitchAngle: pitch,
+        qualityScore: 0,
+      );
+    }
+
+    return FaceQualityReport(
+      isAcceptable: true,
+      sharpness: 0,
+      brightness: 0,
+      contrast: 0,
+      rollAngle: roll,
+      yawAngle: yaw,
+      pitchAngle: pitch,
+      qualityScore: 1,
+    );
+  }
+
+  /// Embedding only (used by punch-in / quick verify).
   Future<List<double>> extractEmbedding(
-      CameraImage cameraImage,
-      Face face,
-      InputImageRotation rotation,
-      CameraLensDirection lensDirection,
-      ) async {
-    final frame = _convertCameraImage(cameraImage, rotation, lensDirection);
-    return _embeddingFrom(frame, face, lensDirection);
+    CameraImage cameraImage,
+    Face face,
+    InputImageRotation rotation,
+    CameraLensDirection lensDirection,
+  ) async {
+    final sample = await extractSample(
+      cameraImage,
+      face,
+      rotation,
+      lensDirection,
+      enforceQuality: false,
+    );
+    return sample.embedding;
   }
 
-  /// Embedding + anti-spoof score from a single frame conversion.
+  /// Landmark-aligned embedding + quality metrics + anti-spoof score from one frame.
   Future<FaceSample> extractSample(
-      CameraImage cameraImage,
-      Face face,
-      InputImageRotation rotation,
-      CameraLensDirection lensDirection,
-      ) async {
-    final frame = _convertCameraImage(cameraImage, rotation, lensDirection);
-    final embedding = _embeddingFrom(frame, face, lensDirection);
-    final score = _realScore(frame, face);
-    return FaceSample(embedding, score);
+    CameraImage cameraImage,
+    Face face,
+    InputImageRotation rotation,
+    CameraLensDirection lensDirection, {
+    bool enforceQuality = true,
+  }) async {
+    final sw = Stopwatch()..start();
+    final frame = _convertCameraImageRoi(
+      cameraImage,
+      face,
+      rotation,
+    );
+
+    final aligned = _alignAndCropFace(frame.image, face, frame.offsetX, frame.offsetY);
+    final quality = _assessImageQuality(aligned, face);
+
+    if (enforceQuality && !quality.isAcceptable) {
+      sw.stop();
+      throw StateError(quality.rejectionReason ?? 'Low face image quality');
+    }
+
+    final embedding = _runMobileFaceNet(aligned);
+    final spoofScore = _realScore(frame.image, face, frame.offsetX, frame.offsetY);
+    final passiveScore = _passiveLiveScore(aligned);
+    final combinedLive = spoofScore ?? passiveScore;
+
+    sw.stop();
+    if (kDebugMode) {
+      debugPrint(
+        'FACE_PIPE ms=${sw.elapsedMilliseconds} sharp=${quality.sharpness.toStringAsFixed(1)} '
+        'luma=${quality.brightness.toStringAsFixed(1)} std=${quality.contrast.toStringAsFixed(1)} '
+        'live=${combinedLive.toStringAsFixed(2)}',
+      );
+    }
+
+    return FaceSample(
+      embedding: embedding,
+      liveScore: combinedLive,
+      quality: quality,
+      inferenceMs: sw.elapsedMilliseconds,
+    );
   }
 
-  List<double> _embeddingFrom(
-      img.Image imgImage,
-      Face face,
-      CameraLensDirection lensDirection,
-      ) {
+  /// Run MobileFaceNet directly on a pre-decoded RGB [img.Image] (used by testing/benchmarking).
+  List<double> extractEmbeddingFromImage(img.Image uprightImage, Face face) {
+    final aligned = _alignAndCropFace(uprightImage, face, 0, 0);
+    return _runMobileFaceNet(aligned);
+  }
+
+  /// Extract full [FaceSample] (embedding + quality + passive liveness + inference ms)
+  /// from an upright [img.Image] and detected [Face] for on-device QA & calibration.
+  FaceSample extractSampleFromImage(img.Image uprightImage, Face face) {
+    final sw = Stopwatch()..start();
+    final aligned = _alignAndCropFace(uprightImage, face, 0, 0);
+    final quality = _assessImageQuality(aligned, face);
+    final embedding = _runMobileFaceNet(aligned);
+    final spoofScore = _realScore(uprightImage, face, 0, 0);
+    final passiveScore = _passiveLiveScore(aligned);
+    sw.stop();
+    return FaceSample(
+      embedding: embedding,
+      liveScore: spoofScore ?? passiveScore,
+      quality: quality,
+      inferenceMs: sw.elapsedMilliseconds,
+    );
+  }
+
+  /// Runs MobileFaceNet inference on an already-aligned [_inputSize]x[_inputSize] RGB crop.
+  List<double> _runMobileFaceNet(img.Image aligned) {
+    final input = _imageToFloat32(aligned).reshape([1, _inputSize, _inputSize, 3]);
+    final output = List.filled(_embeddingSize, 0.0).reshape([1, _embeddingSize]);
+    _interpreter.run(input, output);
+    final raw = List<double>.from(output[0]);
+    return _l2Normalize(raw);
+  }
+
+  /// Similarity-transform alignment using eye landmarks mapped to canonical 112x112 positions.
+  /// Falls back to a centered square crop only if eye landmarks are missing.
+  img.Image _alignAndCropFace(
+    img.Image src,
+    Face face,
+    double offsetX,
+    double offsetY,
+  ) {
+    final leftEyePos = face.landmarks[FaceLandmarkType.leftEye]?.position;
+    final rightEyePos = face.landmarks[FaceLandmarkType.rightEye]?.position;
+
+    if (leftEyePos != null && rightEyePos != null) {
+      // Convert ML Kit upright coordinates into local ROI coordinates.
+      double lx = leftEyePos.x.toDouble() - offsetX;
+      double ly = leftEyePos.y.toDouble() - offsetY;
+      double rx = rightEyePos.x.toDouble() - offsetX;
+      double ry = rightEyePos.y.toDouble() - offsetY;
+
+      // Ensure left eye is to the left of right eye in image space.
+      if (lx > rx) {
+        final tx = lx;
+        final ty = ly;
+        lx = rx;
+        ly = ry;
+        rx = tx;
+        ry = ty;
+      }
+
+      final dx = rx - lx;
+      final dy = ry - ly;
+      final eyeDist = sqrt(dx * dx + dy * dy);
+
+      if (eyeDist >= 10.0) {
+        const refDx = _refRightEyeX - _refLeftEyeX;
+        const refDy = _refRightEyeY - _refLeftEyeY;
+        final refDist = sqrt(refDx * refDx + refDy * refDy);
+
+        // Scale from target (112x112) to source coordinates
+        final scaleToSrc = eyeDist / refDist;
+        final angle = atan2(dy, dx) - atan2(refDy, refDx);
+        final cosA = cos(angle) * scaleToSrc;
+        final sinA = sin(angle) * scaleToSrc;
+
+        // Reference eye midpoint -> source eye midpoint
+        const refMidX = (_refLeftEyeX + _refRightEyeX) * 0.5;
+        const refMidY = (_refLeftEyeY + _refRightEyeY) * 0.5;
+        final srcMidX = (lx + rx) * 0.5;
+        final srcMidY = (ly + ry) * 0.5;
+
+        final out = img.Image(width: _inputSize, height: _inputSize);
+        final w = src.width;
+        final h = src.height;
+
+        for (int ty = 0; ty < _inputSize; ty++) {
+          final dyRef = ty - refMidY;
+          for (int tx = 0; tx < _inputSize; tx++) {
+            final dxRef = tx - refMidX;
+            final sx = srcMidX + cosA * dxRef - sinA * dyRef;
+            final sy = srcMidY + sinA * dxRef + cosA * dyRef;
+
+            final x0 = sx.floor().clamp(0, w - 1);
+            final y0 = sy.floor().clamp(0, h - 1);
+            final x1 = (x0 + 1).clamp(0, w - 1);
+            final y1 = (y0 + 1).clamp(0, h - 1);
+            final fx = (sx - x0).clamp(0.0, 1.0);
+            final fy = (sy - y0).clamp(0.0, 1.0);
+
+            final p00 = src.getPixel(x0, y0);
+            final p10 = src.getPixel(x1, y0);
+            final p01 = src.getPixel(x0, y1);
+            final p11 = src.getPixel(x1, y1);
+
+            final r = ((p00.r * (1 - fx) + p10.r * fx) * (1 - fy) +
+                    (p01.r * (1 - fx) + p11.r * fx) * fy)
+                .round()
+                .clamp(0, 255);
+            final g = ((p00.g * (1 - fx) + p10.g * fx) * (1 - fy) +
+                    (p01.g * (1 - fx) + p11.g * fx) * fy)
+                .round()
+                .clamp(0, 255);
+            final b = ((p00.b * (1 - fx) + p10.b * fx) * (1 - fy) +
+                    (p01.b * (1 - fx) + p11.b * fx) * fy)
+                .round()
+                .clamp(0, 255);
+
+            out.setPixelRgb(tx, ty, r, g, b);
+          }
+        }
+        return out;
+      }
+    }
+
+    // Fallback: canonical square crop centered on bounding box
     final box = face.boundingBox;
-
-    // Use a canonical square crop centered on the face to preserve 1:1 aspect ratio.
-    // (Prevents facial feature distortion when resizing to 112x112 input tensor)
-    final centerX = box.left + box.width / 2.0;
-    final centerY = box.top + box.height / 2.0;
-
-    // 1.25x covers entire face oval with forehead & chin context without excessive background
+    final cx = (box.left + box.width / 2.0) - offsetX;
+    final cy = (box.top + box.height / 2.0) - offsetY;
     final faceSize = max(box.width, box.height) * 1.25;
     final half = faceSize / 2.0;
 
-    int left = (centerX - half).round();
-    int top = (centerY - half).round();
+    int left = (cx - half).round().clamp(0, max(0, src.width - 1));
+    int top = (cy - half).round().clamp(0, max(0, src.height - 1));
     int size = faceSize.round();
-
-    if (left < 0) left = 0;
-    if (top < 0) top = 0;
-    if (left + size > imgImage.width) size = imgImage.width - left;
-    if (top + size > imgImage.height) size = imgImage.height - top;
-
+    if (left + size > src.width) size = src.width - left;
+    if (top + size > src.height) size = src.height - top;
     if (size <= 0) throw StateError('Invalid face crop region');
 
-    var cropped = img.copyCrop(
-      imgImage,
-      x: left,
-      y: top,
-      width: size,
-      height: size,
-    );
-
-    // Mirror only the crop (cosmetic/consistency), doesn't affect matching
-    // since it's applied identically on enroll and verify.
-    if (lensDirection == CameraLensDirection.front) {
-      cropped = img.flipHorizontal(cropped);
-    }
-
-    final resized = img.copyResize(
+    final cropped = img.copyCrop(src, x: left, y: top, width: size, height: size);
+    return img.copyResize(
       cropped,
       width: _inputSize,
       height: _inputSize,
       interpolation: img.Interpolation.linear,
     );
-    final input = _imageToFloat32(resized).reshape([1, _inputSize, _inputSize, 3]);
+  }
 
-    final output = List.filled(192, 0.0).reshape([1, 192]);
-    _interpreter.run(input, output);
+  /// Assesses sharpness (Laplacian variance), brightness, and contrast on the 112x112 crop.
+  FaceQualityReport _assessImageQuality(img.Image crop, Face face) {
+    final w = crop.width;
+    final h = crop.height;
+    final n = w * h;
+    final luma = Float32List(n);
 
-    final raw = List<double>.from(output[0]);
-    return _l2Normalize(raw);
+    double sum = 0;
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final p = crop.getPixel(x, y);
+        final yVal = 0.299 * p.r + 0.587 * p.g + 0.114 * p.b;
+        luma[y * w + x] = yVal;
+        sum += yVal;
+      }
+    }
+
+    final mean = sum / n;
+    double varSum = 0;
+    for (int i = 0; i < n; i++) {
+      final d = luma[i] - mean;
+      varSum += d * d;
+    }
+    final stdDev = sqrt(varSum / n);
+
+    // 4-neighbor discrete Laplacian variance on interior pixels
+    double lapSum = 0;
+    double lapSqSum = 0;
+    int lapCount = 0;
+    for (int y = 1; y < h - 1; y++) {
+      for (int x = 1; x < w - 1; x++) {
+        final idx = y * w + x;
+        final lap = luma[idx - 1] +
+            luma[idx + 1] +
+            luma[idx - w] +
+            luma[idx + w] -
+            4.0 * luma[idx];
+        lapSum += lap;
+        lapSqSum += lap * lap;
+        lapCount++;
+      }
+    }
+    final lapMean = lapCount > 0 ? lapSum / lapCount : 0.0;
+    final sharpness =
+        lapCount > 0 ? (lapSqSum / lapCount) - (lapMean * lapMean) : 0.0;
+
+    final yaw = (face.headEulerAngleY ?? 0.0).toDouble();
+    final pitch = (face.headEulerAngleX ?? 0.0).toDouble();
+    final roll = (face.headEulerAngleZ ?? 0.0).toDouble();
+
+    String? rejection;
+    if (mean < minBrightness) {
+      rejection = 'Lighting too dark — move to brighter light';
+    } else if (mean > maxBrightness) {
+      rejection = 'Too bright / overexposed — avoid harsh backlight';
+    } else if (stdDev < minContrast) {
+      rejection = 'Low contrast — face lighting is too flat';
+    } else if (sharpness < minSharpness) {
+      rejection = 'Image is blurry — hold phone steady';
+    }
+
+    final sharpNorm = (sharpness / 80.0).clamp(0.0, 1.0);
+    final contrastNorm = (stdDev / 55.0).clamp(0.0, 1.0);
+    final posePenalty = ((yaw.abs() + pitch.abs() + roll.abs()) / 60.0).clamp(0.0, 0.5);
+    final score = ((0.5 * sharpNorm + 0.5 * contrastNorm) - posePenalty).clamp(0.0, 1.0);
+
+    return FaceQualityReport(
+      isAcceptable: rejection == null,
+      rejectionReason: rejection,
+      sharpness: sharpness,
+      brightness: mean,
+      contrast: stdDev,
+      rollAngle: roll,
+      yawAngle: yaw,
+      pitchAngle: pitch,
+      qualityScore: score,
+    );
+  }
+
+  /// Passive texture + highlight-clipping heuristic (0..1) used when MiniFASNet isn't bundled.
+  /// Screens & glossy printouts tend to exhibit excessive saturated glare or flat/moiré chroma.
+  double _passiveLiveScore(img.Image crop) {
+    final w = crop.width;
+    final h = crop.height;
+    int saturated = 0;
+    double chromaSum = 0;
+    final total = w * h;
+
+    for (int y = 0; y < h; y++) {
+      for (int x = 0; x < w; x++) {
+        final p = crop.getPixel(x, y);
+        if (p.r >= 252 && p.g >= 252 && p.b >= 252) saturated++;
+        final maxC = max(p.r, max(p.g, p.b));
+        final minC = min(p.r, min(p.g, p.b));
+        chromaSum += (maxC - minC);
+      }
+    }
+
+    final glareRatio = saturated / total;
+    final meanChroma = chromaSum / total;
+
+    double score = 0.85;
+    if (glareRatio > 0.12) score -= 0.45; // strong screen reflection / glare
+    if (meanChroma < 8.0) score -= 0.25; // desaturated / grayscale printout
+    return score.clamp(0.0, 1.0);
   }
 
   /// Quick liveness check from ML Kit's eye-open probability.
@@ -175,31 +544,31 @@ class FaceRecognitionService {
 
   // ───────────────────────── anti-spoof ─────────────────────────
 
-  /// Returns P(real face) from the MiniFASNet model, or null if unavailable.
-  double? _realScore(img.Image frame, Face face) {
+  /// Returns P(real face) from MiniFASNet if bundled, else null.
+  double? _realScore(
+    img.Image frame,
+    Face face,
+    double offsetX,
+    double offsetY,
+  ) {
     final interp = _spoofInterpreter;
     if (interp == null) return null;
 
     try {
-      // Square crop around the face WITH context (the model looks at the
-      // surroundings: screen bezels, paper edges, moire, etc.).
       final box = face.boundingBox;
       var side = max(box.width, box.height) * _spoofCropScale;
       side = min(side, min(frame.width, frame.height).toDouble());
 
-      final left = (box.center.dx - side / 2)
-          .clamp(0.0, frame.width - side)
-          .round();
-      final top = (box.center.dy - side / 2)
-          .clamp(0.0, frame.height - side)
-          .round();
+      final cx = box.center.dx - offsetX;
+      final cy = box.center.dy - offsetY;
+      final left = (cx - side / 2).clamp(0.0, frame.width - side).round();
+      final top = (cy - side / 2).clamp(0.0, frame.height - side).round();
       final s = side.round();
+      if (s <= 0) return null;
 
       final crop = img.copyCrop(frame, x: left, y: top, width: s, height: s);
-      final resized =
-      img.copyResize(crop, width: _spoofSize, height: _spoofSize);
+      final resized = img.copyResize(crop, width: _spoofSize, height: _spoofSize);
 
-      // Silent-Face uses BGR, raw 0..255 (no normalisation).
       final bytes = resized.getBytes(order: img.ChannelOrder.bgr);
       final hw = _spoofSize * _spoofSize;
       final shape = interp.getInputTensor(0).shape;
@@ -230,12 +599,8 @@ class FaceRecognitionService {
       final isProb =
           raw.every((v) => v >= 0 && v <= 1) && (sum - 1).abs() < 0.01;
       final probs = isProb ? raw : _softmax(raw);
-      final real = probs[_spoofRealIndex.clamp(0, n - 1)];
-
-      if (kDebugMode) print('SPOOF real-score=${real.toStringAsFixed(3)}');
-      return real;
-    } catch (e) {
-      print('Anti-spoof failed: $e');
+      return probs[_spoofRealIndex.clamp(0, n - 1)];
+    } catch (_) {
       return null;
     }
   }
@@ -247,135 +612,105 @@ class FaceRecognitionService {
     return exps.map((x) => x / sum).toList();
   }
 
-  // ─────────────────────────── helpers ───────────────────────────
+  // ─────────────────────── fast ROI conversion ──────────────────────
 
-  List<double> _l2Normalize(List<double> v) {
-    double sum = 0;
-    for (final x in v) {
-      sum += x * x;
-    }
-    final n = sqrt(sum);
-    if (n == 0) return v;
-    return v.map((x) => x / n).toList();
-  }
-
-  img.Image _convertCameraImage(
-      CameraImage image,
-      InputImageRotation rotation,
-      CameraLensDirection lensDirection,
-      ) {
-    img.Image out;
-    if (image.format.group == ImageFormatGroup.bgra8888) {
-      out = _convertBGRA(image);
-    } else if (image.format.group == ImageFormatGroup.nv21) {
-      out = _convertNV21(image);
-    } else {
-      out = _convertYUV420(image);
-    }
-
+  /// Converts ONLY the padded face ROI (plus rotation) instead of the entire camera frame.
+  ({img.Image image, double offsetX, double offsetY}) _convertCameraImageRoi(
+    CameraImage image,
+    Face face,
+    InputImageRotation rotation,
+  ) {
     final deg = _rotationToDegrees(rotation);
-    if (deg == 90) {
-      out = img.copyRotate(out, angle: 90);
-    } else if (deg == 180) {
-      out = img.copyRotate(out, angle: 180);
-    } else if (deg == 270) {
-      out = img.copyRotate(out, angle: 270);
-    }
+    final isRot90 = deg == 90 || deg == 270;
+    final uprightW = isRot90 ? image.height : image.width;
+    final uprightH = isRot90 ? image.width : image.height;
 
-    // NOTE: no mirroring here anymore — box coords match this image.
-    return out;
-  }
+    final box = face.boundingBox;
+    final pad = max(box.width, box.height) * 0.55;
+    final rx0 = (box.left - pad).floor().clamp(0, uprightW - 1);
+    final ry0 = (box.top - pad).floor().clamp(0, uprightH - 1);
+    final rx1 = (box.right + pad).ceil().clamp(rx0 + 1, uprightW);
+    final ry1 = (box.bottom + pad).ceil().clamp(ry0 + 1, uprightH);
+    final roiW = rx1 - rx0;
+    final roiH = ry1 - ry0;
 
-  img.Image _convertBGRA(CameraImage image) {
-    final plane = image.planes[0];
-    final bytes = plane.bytes;
-    final out = img.Image(width: image.width, height: image.height);
-    int i = 0;
-    for (int y = 0; y < image.height; y++) {
-      for (int x = 0; x < image.width; x++) {
-        final b = bytes[i++];
-        final g = bytes[i++];
-        final r = bytes[i++];
-        i++; // alpha
-        out.setPixelRgb(x, y, r, g, b);
+    final out = img.Image(width: roiW, height: roiH);
+    final srcW = image.width;
+    final srcH = image.height;
+
+    if (image.format.group == ImageFormatGroup.bgra8888) {
+      final bytes = image.planes[0].bytes;
+      final stride = image.planes[0].bytesPerRow;
+      for (int y = 0; y < roiH; y++) {
+        final uy = ry0 + y;
+        for (int x = 0; x < roiW; x++) {
+          final ux = rx0 + x;
+          final (sx, sy) = _unrotate(ux, uy, srcW, srcH, deg);
+          final idx = sy * stride + sx * 4;
+          out.setPixelRgb(x, y, bytes[idx + 2], bytes[idx + 1], bytes[idx]);
+        }
+      }
+    } else if (image.format.group == ImageFormatGroup.nv21) {
+      final bytes = image.planes[0].bytes;
+      final yRowStride = image.planes[0].bytesPerRow;
+      final frameSize = yRowStride * srcH;
+      for (int y = 0; y < roiH; y++) {
+        final uy = ry0 + y;
+        for (int x = 0; x < roiW; x++) {
+          final ux = rx0 + x;
+          final (sx, sy) = _unrotate(ux, uy, srcW, srcH, deg);
+          final yIdx = sy * yRowStride + sx;
+          final uvIdx = frameSize + (sy >> 1) * yRowStride + (sx & ~1);
+          if (yIdx >= bytes.length || uvIdx + 1 >= bytes.length) continue;
+          final yVal = bytes[yIdx];
+          final vVal = bytes[uvIdx] - 128;
+          final uVal = bytes[uvIdx + 1] - 128;
+          final r = (yVal + 1.402 * vVal).round().clamp(0, 255);
+          final g = (yVal - 0.344136 * uVal - 0.714136 * vVal).round().clamp(0, 255);
+          final b = (yVal + 1.772 * uVal).round().clamp(0, 255);
+          out.setPixelRgb(x, y, r, g, b);
+        }
+      }
+    } else {
+      final planeY = image.planes[0];
+      final planeU = image.planes[1];
+      final planeV = image.planes[2];
+      final yStride = planeY.bytesPerRow;
+      final uvStride = planeU.bytesPerRow;
+      final uvPixelStride = planeU.bytesPerPixel ?? 1;
+      for (int y = 0; y < roiH; y++) {
+        final uy = ry0 + y;
+        for (int x = 0; x < roiW; x++) {
+          final ux = rx0 + x;
+          final (sx, sy) = _unrotate(ux, uy, srcW, srcH, deg);
+          final yIdx = sy * yStride + sx;
+          final uvIdx = uvPixelStride * (sx >> 1) + uvStride * (sy >> 1);
+          final yVal = planeY.bytes[yIdx];
+          final uVal = planeU.bytes[uvIdx] - 128;
+          final vVal = planeV.bytes[uvIdx] - 128;
+          final r = (yVal + 1.402 * vVal).round().clamp(0, 255);
+          final g = (yVal - 0.344136 * uVal - 0.714136 * vVal).round().clamp(0, 255);
+          final b = (yVal + 1.772 * uVal).round().clamp(0, 255);
+          out.setPixelRgb(x, y, r, g, b);
+        }
       }
     }
-    return out;
+
+    return (image: out, offsetX: rx0.toDouble(), offsetY: ry0.toDouble());
   }
 
-  /// NV21: single plane, Y first (width*height bytes), then interleaved
-  /// V,U pairs for every 2x2 block. This is what CameraController delivers
-  /// on Android when imageFormatGroup is ImageFormatGroup.nv21.
-  img.Image _convertNV21(CameraImage image) {
-    final width = image.width;
-    final height = image.height;
-    final yRowStride = image.planes[0].bytesPerRow;
-    final bytes = image.planes[0].bytes;
-    final frameSize = yRowStride * height;
-    final out = img.Image(width: width, height: height);
-
-    for (int y = 0; y < height; y++) {
-      for (int x = 0; x < width; x++) {
-        final yIndex = y * yRowStride + x;
-        final uvIndex = frameSize + (y ~/ 2) * yRowStride + (x ~/ 2) * 2;
-
-        if (yIndex >= bytes.length || uvIndex + 1 >= bytes.length) continue;
-
-        final yVal = bytes[yIndex];
-        final vVal = bytes[uvIndex];
-        final uVal = bytes[uvIndex + 1];
-
-        final r = (yVal + 1.402 * (vVal - 128)).round();
-        final g =
-        (yVal - 0.344136 * (uVal - 128) - 0.714136 * (vVal - 128)).round();
-        final b = (yVal + 1.772 * (uVal - 128)).round();
-
-        out.setPixelRgb(
-          x,
-          y,
-          r.clamp(0, 255),
-          g.clamp(0, 255),
-          b.clamp(0, 255),
-        );
-      }
+  /// Maps upright coordinates (ux, uy) back to raw sensor coordinates (sx, sy).
+  (int, int) _unrotate(int ux, int uy, int srcW, int srcH, int deg) {
+    switch (deg) {
+      case 90:
+        return (uy.clamp(0, srcW - 1), (srcH - 1 - ux).clamp(0, srcH - 1));
+      case 180:
+        return ((srcW - 1 - ux).clamp(0, srcW - 1), (srcH - 1 - uy).clamp(0, srcH - 1));
+      case 270:
+        return ((srcW - 1 - uy).clamp(0, srcW - 1), ux.clamp(0, srcH - 1));
+      default:
+        return (ux.clamp(0, srcW - 1), uy.clamp(0, srcH - 1));
     }
-    return out;
-  }
-
-  img.Image _convertYUV420(CameraImage image) {
-    final planeY = image.planes[0];
-    final planeU = image.planes[1];
-    final planeV = image.planes[2];
-
-    final uvRowStride = planeU.bytesPerRow;
-    final uvPixelStride = planeU.bytesPerPixel ?? 1;
-
-    final out = img.Image(width: image.width, height: image.height);
-
-    for (int y = 0; y < image.height; y++) {
-      for (int x = 0; x < image.width; x++) {
-        final uvIndex = uvPixelStride * (x ~/ 2) + uvRowStride * (y ~/ 2);
-        final yIndex = y * planeY.bytesPerRow + x;
-
-        final yVal = planeY.bytes[yIndex];
-        final uVal = planeU.bytes[uvIndex];
-        final vVal = planeV.bytes[uvIndex];
-
-        final r = (yVal + 1.402 * (vVal - 128)).round();
-        final g =
-        (yVal - 0.344136 * (uVal - 128) - 0.714136 * (vVal - 128)).round();
-        final b = (yVal + 1.772 * (uVal - 128)).round();
-
-        out.setPixelRgb(
-          x,
-          y,
-          r.clamp(0, 255),
-          g.clamp(0, 255),
-          b.clamp(0, 255),
-        );
-      }
-    }
-    return out;
   }
 
   int _rotationToDegrees(InputImageRotation r) {
@@ -401,8 +736,32 @@ class FaceRecognitionService {
     return buffer;
   }
 
+  static double cosineSimilarity(List<double> a, List<double> b) {
+    if (a.length != b.length || a.isEmpty) return 0.0;
+    double dot = 0.0;
+    double normA = 0.0;
+    double normB = 0.0;
+    for (int i = 0; i < a.length; i++) {
+      dot += a[i] * b[i];
+      normA += a[i] * a[i];
+      normB += b[i] * b[i];
+    }
+    final denom = sqrt(normA) * sqrt(normB);
+    if (denom == 0) return 0.0;
+    return dot / denom;
+  }
+
+  List<double> _l2Normalize(List<double> v) {
+    double sum = 0;
+    for (final x in v) {
+      sum += x * x;
+    }
+    final n = sqrt(sum);
+    if (n == 0) return v;
+    return v.map((x) => x / n).toList();
+  }
+
   void dispose() {
     _detector.close();
-    // Keep static model interpreters cached in memory across screens for instant reuse
   }
 }

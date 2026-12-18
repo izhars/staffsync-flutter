@@ -1,9 +1,10 @@
 // screens/face_comparison_test_screen.dart
-import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
-import '../../services/face_comparison_api.dart';
+import '../../services/face_recognition_service.dart';
 
 class FaceComparisonTestScreen extends StatefulWidget {
   const FaceComparisonTestScreen({super.key});
@@ -14,8 +15,17 @@ class FaceComparisonTestScreen extends StatefulWidget {
 }
 
 class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
+  static const double _defaultThreshold = 0.68;
+
   final ImagePicker _picker = ImagePicker();
-  final FaceRecognitionService _api = FaceRecognitionService();
+  final FaceRecognitionService _faceService = FaceRecognitionService();
+  final FaceDetector _detector = FaceDetector(
+    options: FaceDetectorOptions(
+      performanceMode: FaceDetectorMode.accurate,
+      enableLandmarks: true,
+      enableClassification: true,
+    ),
+  );
 
   File? _image1;
   File? _image2;
@@ -23,7 +33,15 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
   bool _isLoading = false;
   String? _resultMessage;
   double? _similarityScore;
+  FaceSample? _sample1;
+  FaceSample? _sample2;
   String? _errorMessage;
+
+  @override
+  void dispose() {
+    _detector.close();
+    super.dispose();
+  }
 
   Future<void> _pickImage(bool isFirst, {bool fromCamera = false}) async {
     try {
@@ -40,7 +58,6 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
       if (picked == null) return;
 
       final file = File(picked.path);
-      final sizeKB = (await file.length()) ~/ 1024;
 
       setState(() {
         if (isFirst) {
@@ -59,9 +76,23 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
     }
   }
 
-  Future<String> _fileToBase64(File file) async {
+  Future<FaceSample> _analyzeImage(File file, String label) async {
+    final inputImage = InputImage.fromFilePath(file.path);
+    final faces = await _detector.processImage(inputImage);
+    if (faces.isEmpty) {
+      throw Exception('$label: No face detected');
+    }
+    if (faces.length > 1) {
+      throw Exception('$label: Multiple faces detected (${faces.length})');
+    }
+
     final bytes = await file.readAsBytes();
-    return base64Encode(bytes);
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) {
+      throw Exception('$label: Failed to decode image');
+    }
+    final upright = img.bakeOrientation(decoded);
+    return _faceService.extractSampleFromImage(upright, faces.first);
   }
 
   Future<void> _compareFaces() async {
@@ -79,47 +110,41 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
       _isLoading = true;
       _resultMessage = null;
       _similarityScore = null;
+      _sample1 = null;
+      _sample2 = null;
       _errorMessage = null;
     });
 
     try {
-      final base64_1 = await _fileToBase64(_image1!);
-      final base64_2 = await _fileToBase64(_image2!);
-
-      final response = await _api.compareFaces(
-        image1Base64: base64_1,
-        image2Base64: base64_2,
+      await _faceService.loadModel();
+      final s1 = await _analyzeImage(_image1!, 'Face 1');
+      final s2 = await _analyzeImage(_image2!, 'Face 2');
+      final score = FaceRecognitionService.cosineSimilarity(
+        s1.embedding,
+        s2.embedding,
       );
+      final matched = score >= _defaultThreshold;
 
       if (!mounted) return;
 
-      if (response['success'] == true && response['data']?['success'] == true) {
-        final matched = response['data']['matched'] == true;
-        final score = (response['data']['similarity'] ?? 0).toDouble();
+      setState(() {
+        _sample1 = s1;
+        _sample2 = s2;
+        _similarityScore = score;
+        _resultMessage = matched ? 'Faces Match!' : 'Different Faces';
+      });
 
-        setState(() {
-          _similarityScore = score;
-          _resultMessage = matched
-              ? 'Faces Match!'
-              : 'Different Faces';
-        });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              matched
-                  ? 'Match confirmed (${(score * 100).toStringAsFixed(1)}%)'
-                  : 'No match (${(score * 100).toStringAsFixed(1)}%)',
-            ),
-            backgroundColor: matched ? Colors.green : Colors.red,
-            duration: const Duration(seconds: 4),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            matched
+                ? 'Match confirmed (${(score * 100).toStringAsFixed(1)}%)'
+                : 'No match (${(score * 100).toStringAsFixed(1)}%)',
           ),
-        );
-      } else {
-        throw Exception(
-          response['data']?['message'] ?? response['message'] ?? 'API error',
-        );
-      }
+          backgroundColor: matched ? Colors.green : Colors.red,
+          duration: const Duration(seconds: 4),
+        ),
+      );
     } catch (e) {
       setState(() {
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
@@ -145,8 +170,60 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
       _image2 = null;
       _resultMessage = null;
       _similarityScore = null;
+      _sample1 = null;
+      _sample2 = null;
       _errorMessage = null;
     });
+  }
+
+  Widget _buildQualityCard(String label, FaceSample sample) {
+    final q = sample.quality;
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '$label Telemetry',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  '${sample.inferenceMs} ms',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Sharpness: ${q.sharpness.toStringAsFixed(1)} | '
+              'Brightness: ${q.brightness.toStringAsFixed(1)} | '
+              'Contrast: ${q.contrast.toStringAsFixed(1)}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            Text(
+              'Pose (Y/P/R): ${q.yawAngle.toStringAsFixed(1)}° / '
+              '${q.pitchAngle.toStringAsFixed(1)}° / '
+              '${q.rollAngle.toStringAsFixed(1)}° | '
+              'Quality: ${(q.qualityScore * 100).toStringAsFixed(0)}%',
+              style: const TextStyle(fontSize: 12),
+            ),
+            if (!q.isAcceptable && q.rejectionReason != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Warning: ${q.rejectionReason}',
+                style: TextStyle(color: Colors.orange.shade800, fontSize: 12),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildImageCard({
@@ -288,12 +365,12 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: _similarityScore != null && _similarityScore! > 0.6
+                      color: _similarityScore != null && _similarityScore! >= _defaultThreshold
                           ? Colors.green.shade50
                           : Colors.red.shade50,
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: _similarityScore != null && _similarityScore! > 0.6
+                        color: _similarityScore != null && _similarityScore! >= _defaultThreshold
                             ? Colors.green.shade300
                             : Colors.red.shade300,
                       ),
@@ -305,7 +382,7 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
-                            color: _similarityScore != null && _similarityScore! > 0.6
+                            color: _similarityScore != null && _similarityScore! >= _defaultThreshold
                                 ? Colors.green.shade800
                                 : Colors.red.shade800,
                           ),
@@ -314,13 +391,17 @@ class _FaceComparisonTestScreenState extends State<FaceComparisonTestScreen> {
                         if (_similarityScore != null) ...[
                           const SizedBox(height: 12),
                           Text(
-                            'Similarity: ${(_similarityScore! * 100).toStringAsFixed(1)}%',
-                            style: const TextStyle(fontSize: 18),
+                            'Cosine Similarity: ${(_similarityScore! * 100).toStringAsFixed(1)}% '
+                            '(Threshold: ${(_defaultThreshold * 100).toStringAsFixed(0)}%)',
+                            style: const TextStyle(fontSize: 16),
+                            textAlign: TextAlign.center,
                           ),
                         ],
                       ],
                     ),
                   ),
+                  if (_sample1 != null) _buildQualityCard('Face 1', _sample1!),
+                  if (_sample2 != null) _buildQualityCard('Face 2', _sample2!),
                 ],
 
                 if (_errorMessage != null) ...[

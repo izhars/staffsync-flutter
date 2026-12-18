@@ -147,7 +147,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
       if (!mounted) return;
       setState(() {
         _permissionDenied = true;
-        _error = 'Allow "Install unknown apps" for StaffSync to continue.';
+        _error = 'Allow "Install unknown apps" for SCAIL HRMS to continue.';
       });
       return;
     }
@@ -318,7 +318,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Keep StaffSync up to date',
+                      'Keep SCAIL HRMS up to date',
                       style: TextStyle(
                         fontSize: 11.5,
                         color: Colors.white70,
@@ -385,7 +385,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           const SizedBox(height: AppDesign.lg),
           const Center(
             child: Text(
-              'StaffSync • Application Updates',
+              'SCAIL HRMS • Application Updates',
               style: TextStyle(
                 fontSize: 12,
                 color: AppDesign.textMuted,
@@ -453,7 +453,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
           const SizedBox(height: 6),
           Text(
             available
-                ? 'A new version of StaffSync is ready.'
+                ? 'A new version of SCAIL HRMS is ready.'
                 : 'You are using the latest version.',
             textAlign: TextAlign.center,
             style: const TextStyle(

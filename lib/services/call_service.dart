@@ -205,31 +205,38 @@ class CallService {
     }
   }
 
-  /// 🔹 Get call history for a user
-  Future<List<Map<String, dynamic>>> getCallHistory(String userId) async {
+  /// 🔹 Get call history for current user
+  Future<List<Map<String, dynamic>>> getCallHistory([
+    String? userId,
+    int page = 1,
+    int limit = 40,
+  ]) async {
     try {
-      debugPrint('📜 [getCallHistory] Fetching history for: $userId');
+      debugPrint('📜 [getCallHistory] Fetching history page=$page');
 
-      final response = await _network.get("/calls/history/$userId");
+      final response = await _network.get(
+        "/calls/history",
+        query: {'page': '$page', 'limit': '$limit'},
+      );
 
       if (response['success'] == true && response['calls'] != null) {
         final List<dynamic> list = response['calls'];
         debugPrint('✅ [getCallHistory] Retrieved ${list.length} historical calls');
 
         return list.map<Map<String, dynamic>>((call) {
+          final other = call['otherUser'] as Map<String, dynamic>? ?? {};
           return {
-            'id': call['_id'] ?? call['id'],
             'callId': call['callId'],
             'roomId': call['roomId'],
-            'callerId': call['callerId'],
-            'callerName': call['callerName'] ?? 'Unknown',
-            'receiverId': call['receiverId'],
-            'receiverName': call['receiverName'] ?? 'Unknown',
+            'direction': call['direction'] ?? 'outgoing',
             'status': call['status'] ?? 'ended',
+            'type': call['type'] ?? 'audio',
+            'duration': call['duration'] ?? 0,
             'startedAt': call['startedAt'],
             'endedAt': call['endedAt'],
-            'type': call['type'] ?? 'video',
-            'duration': call['duration'] ?? 0,
+            'otherUserId': (other['_id'] ?? other['id'] ?? '').toString(),
+            'otherUserName': (other['name'] ?? 'Unknown').toString(),
+            'otherUserAvatar': (other['profilePicture'] ?? '').toString(),
           };
         }).toList();
       }

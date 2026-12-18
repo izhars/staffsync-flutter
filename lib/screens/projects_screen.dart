@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:staffsync/screens/project_detail_screen.dart';
 import 'package:staffsync/screens/project_chat_screen.dart';
 import 'package:staffsync/services/auth_service.dart';
+import '../widgets/app_empty_state.dart';
 import '../services/project_service.dart';
 import '../models/project_model.dart';
 import 'add_project_screen.dart';
@@ -494,78 +495,21 @@ class _ProjectsScreenState extends State<ProjectsScreen> {
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(ProjectDesign.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 104,
-              height: 104,
-              decoration: const BoxDecoration(
-                color: ProjectDesign.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.folder_open_rounded,
-                size: 48,
-                color: ProjectDesign.primary,
-              ),
-            ),
-            const SizedBox(height: ProjectDesign.lg),
-            const Text(
-              'No Projects Yet',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                color: ProjectDesign.textPrimary,
-                letterSpacing: -0.4,
-              ),
-            ),
-            const SizedBox(height: ProjectDesign.sm),
-            Text(
-              isManager
-                  ? 'Start by creating your first project to track budgets and team progress.'
-                  : 'No projects assigned yet. Check back soon.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
-                color: ProjectDesign.textMuted,
-                height: 1.5,
-              ),
-            ),
-            if (isManager) ...[
-              const SizedBox(height: ProjectDesign.lg),
-              ElevatedButton.icon(
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => AddProjectScreen()),
-                ).then((_) => _loadProjects()),
-                icon: const Icon(Icons.add_rounded, size: 20),
-                label: const Text('Create First Project'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: ProjectDesign.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: ProjectDesign.lg,
-                    vertical: ProjectDesign.sm + 6,
-                  ),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius:
-                    BorderRadius.circular(ProjectDesign.radiusSm),
-                  ),
-                  textStyle: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
+    return AppEmptyState(
+      icon: Icons.folder_open_rounded,
+      title: 'No Projects Yet',
+      subtitle: isManager
+          ? 'Start by creating your first project to track budgets and team progress.'
+          : 'No projects assigned yet. Check back soon.',
+      accentColor: ProjectDesign.primary,
+      actionLabel: isManager ? 'Create First Project' : null,
+      actionIcon: Icons.add_rounded,
+      onAction: isManager
+          ? () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AddProjectScreen()),
+              ).then((_) => _loadProjects())
+          : null,
     );
   }
 

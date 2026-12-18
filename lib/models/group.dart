@@ -20,14 +20,22 @@ class GroupParticipant {
   });
 
   factory GroupParticipant.fromJson(Map<String, dynamic> json) {
+    final rawUser = json['user'];
+    final Map<String, dynamic> userMap = rawUser is Map
+        ? Map<String, dynamic>.from(rawUser)
+        : (rawUser != null ? {'_id': rawUser.toString()} : {});
+    final resolvedUserId = (userMap['_id'] ?? userMap['id'] ?? '').toString();
+
     return GroupParticipant(
-      id: json['_id'] ?? json['id'] ?? '',
-      userId: json['user']?['_id'] ?? '',
-      role: json['role'] ?? 'member',
-      joinedAt: DateTime.parse(json['joinedAt']),
-      isActive: json['isActive'] ?? true,
-      notificationSettings: Map<String, dynamic>.from(json['notificationSettings'] ?? {}),
-      user: Map<String, dynamic>.from(json['user'] ?? {}),
+      id: (json['_id'] ?? json['id'] ?? '').toString(),
+      userId: resolvedUserId,
+      role: (json['role'] ?? 'member').toString(),
+      joinedAt: DateTime.tryParse(json['joinedAt']?.toString() ?? '') ?? DateTime.now(),
+      isActive: json['isActive'] is bool ? json['isActive'] as bool : json['isActive']?.toString() != 'false',
+      notificationSettings: json['notificationSettings'] is Map
+          ? Map<String, dynamic>.from(json['notificationSettings'])
+          : {},
+      user: userMap,
     );
   }
 
@@ -63,13 +71,25 @@ class GroupSettings {
   });
 
   factory GroupSettings.fromJson(Map<String, dynamic> json) {
+    bool parseBool(dynamic v, bool fallback) {
+      if (v is bool) return v;
+      if (v is String) return v.toLowerCase() == 'true';
+      return fallback;
+    }
+
+    int parseInt(dynamic v, int fallback) {
+      if (v is int) return v;
+      if (v is num) return v.toInt();
+      return int.tryParse(v?.toString() ?? '') ?? fallback;
+    }
+
     return GroupSettings(
-      isPublic: json['isPublic'] ?? false,
-      approvalRequired: json['approvalRequired'] ?? false,
-      allowMedia: json['allowMedia'] ?? true,
-      allowReactions: json['allowReactions'] ?? true,
-      allowEditing: json['allowEditing'] ?? true,
-      maxParticipants: json['maxParticipants'] ?? 100,
+      isPublic: parseBool(json['isPublic'], false),
+      approvalRequired: parseBool(json['approvalRequired'], false),
+      allowMedia: parseBool(json['allowMedia'], true),
+      allowReactions: parseBool(json['allowReactions'], true),
+      allowEditing: parseBool(json['allowEditing'], true),
+      maxParticipants: parseInt(json['maxParticipants'], 100),
     );
   }
 }
@@ -115,9 +135,11 @@ class Group {
 
   factory Group.fromJson(Map<String, dynamic> json) {
     // Extract participants
-    final participants = (json['participants'] as List? ?? []).map((p) {
-      return GroupParticipant.fromJson(Map<String, dynamic>.from(p));
-    }).toList();
+    final rawParticipants = json['participants'];
+    final participants = (rawParticipants is List ? rawParticipants : const [])
+        .whereType<Map>()
+        .map((p) => GroupParticipant.fromJson(Map<String, dynamic>.from(p)))
+        .toList();
 
     // Extract admins - both owner and admin roles
     final admins = <Map<String, dynamic>>[];
@@ -146,25 +168,31 @@ class Group {
       };
     }
 
+    final rawSettings = json['settings'];
+    final settingsMap = rawSettings is Map ? Map<String, dynamic>.from(rawSettings) : <String, dynamic>{};
+
+    final rawAvatar = json['avatar'];
+    final avatarMap = rawAvatar is Map
+        ? Map<String, dynamic>.from(rawAvatar)
+        : (rawAvatar is String && rawAvatar.isNotEmpty ? {'url': rawAvatar} : null);
+
     return Group(
-      id: json['_id'] ?? json['id'] ?? '',
-      name: json['name'] ?? '',
-      description: json['description'] ?? '',
-      type: json['type'] ?? 'group',
-      isDirect: json['isDirect'] ?? false,
-      isArchived: json['isArchived'] ?? false,
+      id: (json['_id'] ?? json['id'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      type: (json['type'] ?? 'group').toString(),
+      isDirect: json['isDirect'] == true,
+      isArchived: json['isArchived'] == true,
       participants: participants,
-      directParticipants: json['directParticipants'] ?? [],
-      tags: json['tags'] ?? [],
-      settings: GroupSettings.fromJson(Map<String, dynamic>.from(json['settings'] ?? {})),
+      directParticipants: json['directParticipants'] is List ? json['directParticipants'] : [],
+      tags: json['tags'] is List ? json['tags'] : [],
+      settings: GroupSettings.fromJson(settingsMap),
       createdBy: createdByData,
-      createdAt: DateTime.parse(json['createdAt']),
-      updatedAt: DateTime.parse(json['updatedAt']),
-      messageCount: json['messageCount'] ?? 0,
-      unreadCount: json['unreadCount'] ?? 0,
-      avatar: GroupAvatar.fromJson(
-        json['avatar'] as Map<String, dynamic>?,
-      ),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? '') ?? DateTime.now(),
+      messageCount: (json['messageCount'] as num?)?.toInt() ?? 0,
+      unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+      avatar: GroupAvatar.fromJson(avatarMap),
       admins: admins,
     );
   }

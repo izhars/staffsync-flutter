@@ -13,14 +13,16 @@ class FAQ {
   });
 
   factory FAQ.fromJson(Map<String, dynamic> json) {
-    var faqItems = (json['faqs'] as List)
+    final rawFaqs = (json['faqs'] as List?) ?? [];
+    final faqItems = rawFaqs
+        .whereType<Map<String, dynamic>>()
         .map((item) => FAQItem.fromJson(item))
         .toList();
 
     return FAQ(
-      id: json['_id'],
-      name: json['name'],
-      description: json['description'],
+      id: (json['_id'] ?? '').toString(),
+      name: (json['name'] ?? 'General').toString(),
+      description: (json['description'] ?? '').toString(),
       faqs: faqItems,
     );
   }
@@ -39,9 +41,9 @@ class FAQItem {
 
   factory FAQItem.fromJson(Map<String, dynamic> json) {
     return FAQItem(
-      id: json['_id'],
-      question: json['question'],
-      answer: json['answer'],
+      id: (json['_id'] ?? '').toString(),
+      question: (json['question'] ?? '').toString(),
+      answer: (json['answer'] ?? '').toString(),
     );
   }
 }

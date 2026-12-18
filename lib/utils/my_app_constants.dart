@@ -16,7 +16,7 @@ import '../screens/AppLockGate.dart';
 import '../widgets/route_observer.dart';
 
 class MyAppConstants {
-  static const String appTitle = 'StaffSync';
+  static const String appTitle = 'SCAIL HRMS';
 }
 
 class MyApp extends StatelessWidget {

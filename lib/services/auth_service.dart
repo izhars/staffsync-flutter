@@ -175,15 +175,6 @@ class AuthService {
       }
 
       final data = jsonDecode(response.body);
-      // ── 2FA branch ─────────────────────────────────────────────
-      if (data['twoFactorRequired'] == true) {
-        throw TwoFactorRequiredException(
-          ticket: data['ticket'] ?? '',
-          maskedEmail: data['maskedEmail'] ?? '',
-          method: data['method'] ?? 'email',
-          expiresInSeconds: (data['expiresInSeconds'] as num?)?.toInt() ?? 300,
-        );
-      }
 
       if (data['success'] != true || data['user'] == null) {
         throw AuthException(
@@ -230,76 +221,6 @@ class AuthService {
     } catch (e) {
       rethrow;
     }
-  }
-
-  /// Verify the OTP and complete the login
-  Future<User?> verifyTwoFactorLogin({
-    required String ticket,
-    required String code,
-    String? fcmToken,
-  }) async {
-    final deviceId = await getDeviceId();
-    final url = Uri.parse('${AppConstants.apiBaseUrl}/auth/2fa/verify-login');
-
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'ticket': ticket,
-        'code': code,
-        'deviceId': deviceId,
-        'fcmToken': fcmToken,
-        'platform': Platform.isAndroid
-            ? 'android'
-            : Platform.isIOS
-            ? 'ios'
-            : 'web',
-      }),
-    ).timeout(const Duration(seconds: 30));
-
-    final data = jsonDecode(response.body);
-
-    if (response.statusCode != 200 || data['success'] != true) {
-      throw AuthException(
-        data['message'] ?? '2FA verification failed',
-        statusCode: response.statusCode,
-        errorCode: data['code'],
-      );
-    }
-
-    final token = data['token'] as String?;
-    final userJson = data['user'] as Map<String, dynamic>?;
-    if (token == null || userJson == null) {
-      throw AuthException('Invalid 2FA response');
-    }
-
-    final user = User.fromJson(userJson);
-    await clearVerificationCache();
-    await _storeAuthData(token, user, userJson);
-    if (fcmToken != null && fcmToken.isNotEmpty) {
-      await _storeFcmToken(fcmToken);
-    }
-    await _updateLastActivity();
-    return user;
-  }
-
-  /// Resend OTP
-  Future<String> resendTwoFactorCode({required String ticket}) async {
-    final url = Uri.parse('${AppConstants.apiBaseUrl}/auth/2fa/resend');
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'ticket': ticket}),
-    ).timeout(const Duration(seconds: 30));
-
-    final data = jsonDecode(response.body);
-    if (response.statusCode != 200 || data['success'] != true) {
-      throw AuthException(
-        data['message'] ?? 'Failed to resend code',
-        statusCode: response.statusCode,
-      );
-    }
-    return data['message']?.toString() ?? 'Code resent';
   }
 
   /// Register new user
@@ -625,6 +546,33 @@ class AuthService {
     }
 
     return data;
+  }
+
+  /// Fetch current user's profile update requests
+  Future<List<Map<String, dynamic>>> getMyProfileRequests() async {
+    final token = await getToken();
+    if (token == null) return [];
+
+    final url = Uri.parse('${AppConstants.apiBaseUrl}/auth/profile-requests/my');
+    final response = await http.get(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    ).timeout(const Duration(seconds: 20));
+
+    if (response.statusCode != 200) {
+      return [];
+    }
+
+    final data = jsonDecode(response.body);
+    if (data is Map && data['requests'] is List) {
+      return List<Map<String, dynamic>>.from(
+        (data['requests'] as List).whereType<Map>(),
+      );
+    }
+    return [];
   }
 
   /// Upload profile picture
@@ -1181,6 +1129,24 @@ class AuthService {
   Future<String?> getUserProfilePicture() async => getUserStringField('profilePicture');
   Future<String?> getUserDeviceId() async => getUserStringField('deviceId');
 
+  Future<bool> hasManagerAccess() async {
+    final role = (await getUserRole())?.toLowerCase().trim() ?? '';
+    if (role == 'hr_admin' || role == 'superadmin' || role == 'platform_superadmin' || role == 'platform_admin') {
+      return true;
+    }
+    final user = await getCurrentUser();
+    return user?.managerAccess?.enabled == true;
+  }
+
+  Future<bool> hasManagerPermission(String permission) async {
+    final role = (await getUserRole())?.toLowerCase().trim() ?? '';
+    if (role == 'hr_admin' || role == 'superadmin' || role == 'platform_superadmin' || role == 'platform_admin') {
+      return true;
+    }
+    final user = await getCurrentUser();
+    return user?.managerAccess?.hasPermission(permission) == true;
+  }
+
   // ==================== ORGANIZATION METHODS ====================
 
   Future<String?> getOrganizationCode() async {
@@ -1503,22 +1469,7 @@ enum AuthErrorType {
   noToken,
   rateLimited,
   invalidCredentials,
-  twoFactorRequired,   // ← add this
   unknown,
-}
-
-class TwoFactorRequiredException extends AuthException {
-  final String ticket;
-  final String maskedEmail;
-  final String method;
-  final int expiresInSeconds;
-
-  TwoFactorRequiredException({
-    required this.ticket,
-    required this.maskedEmail,
-    this.method = 'email',
-    this.expiresInSeconds = 300,
-  }) : super('2FA required', errorType: AuthErrorType.twoFactorRequired);
 }
 
 class AuthException implements Exception {

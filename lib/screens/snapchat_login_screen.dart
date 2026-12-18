@@ -7,7 +7,6 @@ import '../../providers/auth_provider.dart';
 import '../../utils/validators.dart';
 import '../services/auth_service.dart';
 import '../services/firebase_service.dart';
-import 'auth/TwoFactorScreen.dart';
 import 'splash_screen.dart';
 import 'forgot_pass_screen.dart';
 
@@ -220,40 +219,25 @@ class _SnapchatLoginScreenState extends State<SnapchatLoginScreen>
       switch (outcome) {
       // ── 1. Normal success ─────────────────────────────────
         case LoginOutcome.success:
+          final pic = auth.user?.profilePicture.trim();
+          final updatedAvatar = (pic != null && pic.isNotEmpty) ? pic : profile.avatarUrl;
+          final idx = _savedProfiles.indexWhere(
+            (p) => p.employeeId == profile.employeeId,
+          );
+          if (idx != -1) {
+            _savedProfiles[idx] = SavedProfile(
+              employeeId: profile.employeeId,
+              displayName: profile.displayName,
+              password: profile.password,
+              organizationCode: profile.organizationCode,
+              avatarUrl: updatedAvatar,
+            );
+            await _saveProfiles();
+          }
           _onLoginSuccess();
           break;
 
-      // ── 2. Backend wants OTP ──────────────────────────────
-        case LoginOutcome.twoFactorRequired:
-          setState(() {
-            _loggingIn = false;
-          });
-
-          final tf = auth.pendingTwoFactor;
-          if (tf == null) {
-            // Should never happen — defensive fallback
-            _showErrorSnack('2FA state lost. Please try again.');
-            break;
-          }
-
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => TwoFactorScreen(
-                ticket: tf.ticket,
-                maskedEmail: tf.maskedEmail,
-                expiresInSeconds: tf.expiresInSeconds,
-                pendingNotificationData: widget.pendingNotificationData,
-              ),
-            ),
-          );
-
-          // If the user came back from the 2FA screen without verifying,
-          // _loggingIn is already false. If they verified successfully,
-          // TwoFactorScreen itself navigates to /dashboard.
-          break;
-
-      // ── 3. Bad credentials / network / deactivated ────────
+      // ── 2. Bad credentials / network / deactivated ────────
         case LoginOutcome.failed:
           setState(() {
             _loggingIn = false;
@@ -734,7 +718,8 @@ class _SnapchatLoginScreenState extends State<SnapchatLoginScreen>
                             shape: BoxShape.circle,
                             boxShadow: _softShadow,
                           ),
-                          child: profile.avatarUrl != null
+                          child: (profile.avatarUrl != null &&
+                                  profile.avatarUrl!.isNotEmpty)
                               ? ClipOval(
                             child: Image.network(
                               profile.avatarUrl!,
@@ -968,37 +953,11 @@ class _AddAccountScreenState extends State<AddAccountScreen>
     switch (outcome) {
     // ── 1. Normal success ─────────────────────────────
       case LoginOutcome.success:
-        _persistProfileIfRequested();
+        _persistProfileIfRequested(auth);
         _onLoginSuccess();
         break;
 
-    // ── 2. Backend wants OTP ──────────────────────────
-      case LoginOutcome.twoFactorRequired:
-        final tf = auth.pendingTwoFactor;
-        if (tf == null) {
-          _showErrorSnack('2FA state lost. Please try again.');
-          break;
-        }
-
-        final verified = await Navigator.push<bool>(
-          context,
-          MaterialPageRoute(
-            builder: (_) => TwoFactorScreen(
-              ticket: tf.ticket,
-              maskedEmail: tf.maskedEmail,
-              expiresInSeconds: tf.expiresInSeconds,
-              pendingNotificationData: widget.pendingNotificationData,
-            ),
-          ),
-        );
-
-        // Only save the profile if 2FA actually succeeded.
-        if (verified == true && mounted) {
-          _persistProfileIfRequested();
-        }
-        break;
-
-    // ── 3. Bad credentials / network / deactivated ────
+    // ── 2. Bad credentials / network / deactivated ────
       case LoginOutcome.failed:
         _showErrorSnack(
           auth.error ?? 'Invalid employee ID or password',
@@ -1008,13 +967,15 @@ class _AddAccountScreenState extends State<AddAccountScreen>
   }
 
   /// Save the profile only after successful authentication.
-  void _persistProfileIfRequested() {
+  void _persistProfileIfRequested(AuthProvider auth) {
     if (!_saveAccount) return;
 
     final employeeId = _employeeIdController.text.trim().toUpperCase();
     final displayName = _nameController.text.trim().isEmpty
         ? employeeId
         : _nameController.text.trim();
+    final pic = auth.user?.profilePicture.trim();
+    final avatarUrl = (pic != null && pic.isNotEmpty) ? pic : null;
 
     widget.onAccountAdded(
       SavedProfile(
@@ -1022,6 +983,7 @@ class _AddAccountScreenState extends State<AddAccountScreen>
         displayName: displayName,
         password: _passwordController.text,
         organizationCode: _companyCodeController.text.trim().toUpperCase(),
+        avatarUrl: avatarUrl,
       ),
     );
   }

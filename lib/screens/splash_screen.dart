@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lottie/lottie.dart';
 import '../../services/auth_service.dart';
 import '../core/location_service.dart';
 import '../services/notification_service.dart';
@@ -196,7 +197,7 @@ class _SplashScreenState extends State<SplashScreen>
     _logoController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2200),
-    )..repeat(reverse: true);
+    )..forward();
     final curved = CurvedAnimation(
       parent: _logoController,
       curve: Curves.easeInOut,
@@ -751,11 +752,9 @@ class _SplashScreenState extends State<SplashScreen>
   // ===================== BRAND HEADER =====================
 
   Widget _buildBrandHeader({bool compact = false, bool isDark = false}) {
-    final tile = compact ? 76.0 : 96.0;
-    final logo = compact ? 48.0 : 62.0;
-    final cardSurface = isDark ? const Color(0xFF111827) : SplashDesign.surface;
-    final cardBorder = isDark ? const Color(0xFF1F2937) : SplashDesign.border;
-    final titleColor = isDark ? Colors.white : SplashDesign.textPrimary;
+    final tile = compact ? 150.0 : 200.0;
+    final logo = tile * 0.78;
+    final area = tile * 1.45;
 
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -768,121 +767,52 @@ class _SplashScreenState extends State<SplashScreen>
           child: child,
         ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedBuilder(
-            animation: _logoController,
-            builder: (context, child) {
-              return Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  Transform.scale(
-                    scale: _haloScale.value,
-                    child: Container(
-                      width: tile,
-                      height: tile,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: SplashDesign.primary.withValues(
-                            alpha: _haloOpacity.value,
-                          ),
-                          width: 2,
+      child: SizedBox.square(
+        dimension: area,
+        child: AnimatedBuilder(
+          animation: _logoController,
+          builder: (context, child) => Stack(
+            alignment: Alignment.center,
+            children: [
+              // Soft glow behind the animated logo
+              Transform.scale(
+                scale: _haloScale.value,
+                child: Container(
+                  width: tile * 1.3,
+                  height: tile * 1.3,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        SplashDesign.primary.withValues(
+                          alpha: _haloOpacity.value * 0.45,
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: SplashDesign.primary.withValues(
-                              alpha: _haloOpacity.value * 0.75,
-                            ),
-                            blurRadius: 24,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
+                        SplashDesign.primary.withValues(alpha: 0),
+                      ],
+                      stops: const [0.35, 1],
                     ),
                   ),
-                  Transform.scale(
-                    scale: _logoScale.value,
-                    child: child,
-                  ),
-                ],
-              );
-            },
-            child: Container(
-              width: tile,
-              height: tile,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: cardSurface,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: cardBorder, width: 1),
-                boxShadow: isDark ? null : SplashDesign.cardShadow,
-              ),
-              child: Image.asset(
-                'assets/staff_syncc.png',
-                width: logo,
-                height: logo,
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
-          SizedBox(height: compact ? 14 : 20),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                'Staff',
-                style: TextStyle(
-                  fontFamily: 'DM Sans',
-                  fontSize: compact ? 28 : 34,
-                  fontWeight: FontWeight.w600,
-                  color: titleColor,
-                  letterSpacing: -1.0,
-                  height: 1.08,
                 ),
               ),
-              ShaderMask(
-                blendMode: BlendMode.srcIn,
-                shaderCallback: (bounds) => const LinearGradient(
-                  colors: [
-                    SplashDesign.primary,
-                    Color(0xFF38BDF8),
-                    Color(0xFF6366F1),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ).createShader(bounds),
-                child: Text(
-                  'Sync',
-                  style: TextStyle(
-                    fontFamily: 'DM Sans',
-                    fontSize: compact ? 28 : 34,
-                    fontWeight: FontWeight.w700,
-                    fontStyle: FontStyle.italic,
-                    color: Colors.white,
-                    letterSpacing: -0.6,
-                    height: 1.08,
-                  ),
-                ),
-              ),
+              Transform.scale(scale: _logoScale.value, child: child),
             ],
           ),
-          const SizedBox(height: 6),
-          const Text(
-            'SMART WORKFORCE & ATTENDANCE',
-            style: TextStyle(
-              fontFamily: 'DM Mono',
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-              color: SplashDesign.textMuted,
-              letterSpacing: 1.8,
+          child: Lottie.asset(
+            'assets/animations/logo.json',
+            width: tile,
+            height: tile,
+            fit: BoxFit.contain,
+            repeat: false,
+            animate: true,
+            errorBuilder: (_, __, ___) => Image.asset(
+              'assets/scail_logo2.png',
+              width: logo,
+              height: logo,
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
             ),
           ),
-        ],
+        ),
       ),
     );
   }

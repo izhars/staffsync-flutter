@@ -508,8 +508,12 @@ class _DashboardScreenState extends State<DashboardScreen>
         );
         if (!mounted) return;
         _lastGeocodedLatLng = pos;
+        final resolved = location.address?.trim();
+        if (resolved != null && resolved.isNotEmpty) {
+          _deviceLocation = resolved;
+        }
         _updateLocationBanner(
-          address: location.address ?? "Unknown location",
+          address: resolved ?? "Unknown location",
           isLoading: false,
         );
       } catch (e) {
@@ -841,8 +845,12 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       if (mounted) {
         _lastGeocodedLatLng = current;
+        final resolved = location.address?.trim();
+        if (resolved != null && resolved.isNotEmpty) {
+          _deviceLocation = resolved;
+        }
         _updateLocationBanner(
-          address: location.address ?? "Unknown location",
+          address: resolved ?? "Unknown location",
           isLoading: false,
         );
         if (!_hasLocationPermission) {
@@ -1746,26 +1754,36 @@ class _DashboardScreenState extends State<DashboardScreen>
                 padding: const EdgeInsets.symmetric(
                   horizontal: DashboardDesign.md,
                 ),
-                child: AttendanceSummaryCard(
-                  statusTitle: _getStatusTitle(),
-                  currentDate: _currentDate,
-                  checkInTime: _checkInTime != null
-                      ? _formatTime(_checkInTime!)
-                      : null,
-                  checkOutTime: _checkOutTime != null
-                      ? _formatTime(_checkOutTime!)
-                      : null,
-                  currentWorkHours: _currentWorkHours,
-                  latenessMinutes: _latenessMinutes,
-                  statusMessage: _statusMessage,
-                  deviceModel: _deviceModel,
-                  deviceOS: _deviceOS,
-                  deviceLocation: _deviceLocation,
-                  isCheckedIn: _isCheckedIn,
-                  isCheckedOut: _isCheckedOut,
-                  isLoading: _isAttendanceLoading,
-                  onCheckIn: _checkIn,
-                  onCheckOut: _checkOut,
+                child: ValueListenableBuilder<({String address, bool isLoading})>(
+                  valueListenable: _locationBanner,
+                  builder: (_, banner, __) {
+                    final hasResolvedAddress = banner.address.isNotEmpty &&
+                        !banner.address.startsWith('Waiting for') &&
+                        !banner.address.startsWith('Unable to get') &&
+                        !banner.address.startsWith('Location error');
+                    return AttendanceSummaryCard(
+                      statusTitle: _getStatusTitle(),
+                      currentDate: _currentDate,
+                      checkInTime: _checkInTime != null
+                          ? _formatTime(_checkInTime!)
+                          : null,
+                      checkOutTime: _checkOutTime != null
+                          ? _formatTime(_checkOutTime!)
+                          : null,
+                      currentWorkHours: _currentWorkHours,
+                      latenessMinutes: _latenessMinutes,
+                      statusMessage: _statusMessage,
+                      deviceModel: _deviceModel,
+                      deviceOS: _deviceOS,
+                      deviceLocation:
+                          hasResolvedAddress ? banner.address : _deviceLocation,
+                      isCheckedIn: _isCheckedIn,
+                      isCheckedOut: _isCheckedOut,
+                      isLoading: _isAttendanceLoading,
+                      onCheckIn: _checkIn,
+                      onCheckOut: _checkOut,
+                    );
+                  },
                 ),
               ),
 

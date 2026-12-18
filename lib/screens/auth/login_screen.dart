@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/validators.dart';
 import '../forgot_pass_screen.dart';
-import 'TwoFactorScreen.dart';
 
 class LoginScreen extends StatefulWidget {
   @override
@@ -115,19 +114,6 @@ class _LoginScreenState extends State<LoginScreen>
     switch (outcome) {
       case LoginOutcome.success:
         Navigator.pushReplacementNamed(context, '/dashboard');
-        break;
-      case LoginOutcome.twoFactorRequired:
-        final tf = auth.pendingTwoFactor!;
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => TwoFactorScreen(
-              ticket: tf.ticket,
-              maskedEmail: tf.maskedEmail,
-              expiresInSeconds: tf.expiresInSeconds,
-            ),
-          ),
-        );
         break;
       case LoginOutcome.failed:
       // error is already in auth.error, shown by the widget

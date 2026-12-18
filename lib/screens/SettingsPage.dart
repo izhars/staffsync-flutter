@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'AppLockGate.dart';
 import 'package:staffsync/screens/feedback_screen.dart';
 import 'package:staffsync/screens/privacy_permissions_screen.dart';
 import '../models/user.dart';
@@ -14,6 +15,11 @@ import 'appearance_screen.dart';
 import 'app_update_screen.dart';
 import 'faq_screen.dart';
 import 'help_and_support.dart';
+import 'job_openings_screen.dart';
+import 'manager_approvals_screen.dart';
+import 'my_documents_screen.dart';
+import 'my_regularizations_screen.dart';
+import 'team_attendance_screen.dart';
 import 'my_shift_screen.dart';
 import 'ChangePasswordPage.dart';
 import 'devices_page.dart';
@@ -22,11 +28,11 @@ import 'office_location_screen.dart';
 import 'face/face_enrollment_screen.dart';
 import 'face/face_test_menu_screen.dart';
 import 'face/hr_face_bypass_screen.dart';
-import 'onboarding_screen.dart';
 import 'resignation_screen.dart';
 import 'payroll_screen.dart';
 import 'policy_screen.dart';
 import 'profile_screen.dart';
+import 'support_screen.dart';
 
 // ===================== DESIGN TOKENS =====================
 class SettingsDesign {
@@ -91,13 +97,11 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final LocalAuthentication _auth = LocalAuthentication();
 
-  bool _twoFactorEnabled = false;
-  bool _twoFactorBusy = false;
   bool _lockEnabled = false;
-  bool _hapticEnabled = true;
   bool _loading = true;
   bool _busy = false;
   bool _isHrAdmin = false;
+  bool _isApprover = false;
   User? _currentUser;
 
   @override
@@ -110,18 +114,20 @@ class _SettingsPageState extends State<SettingsPage> {
     final prefs = await SharedPreferences.getInstance();
     final authService = AuthService();
     final role = (await authService.getUserRole())?.toLowerCase().trim() ?? '';
-    final isHr = role == 'hr_admin' || role == 'superadmin' || role == 'platform_admin';
+    final isHr = role == 'hr_admin' || role == 'superadmin' || role == 'platform_superadmin' || role == 'platform_admin';
     User? user = await authService.getCurrentUser();
     try {
       user = await authService.fetchMe(forceRefresh: true);
     } catch (_) {}
+    final mgrAccess = user?.managerAccess;
+    final isApprover = isHr || (mgrAccess?.enabled == true) || role == 'finance';
 
     if (!mounted) return;
 
     setState(() {
       _lockEnabled = prefs.getBool('app_lock_enabled') ?? false;
-      _hapticEnabled = prefs.getBool('haptic_enabled') ?? true;
       _isHrAdmin = isHr;
+      _isApprover = isApprover;
       _currentUser = user;
     });
 
@@ -131,7 +137,6 @@ class _SettingsPageState extends State<SettingsPage> {
       if (!mounted) return;
 
       setState(() {
-        _twoFactorEnabled = pref.security.twoFactorEnabled;
         _loading = false;
       });
     } catch (_) {
@@ -174,105 +179,11 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('app_lock_enabled', value);
+    AppLockGate.setLockEnabled(value);
 
     if (!mounted) return;
 
     setState(() => _lockEnabled = value);
-  }
-
-  // ── 2FA toggle ──
-  Future<void> _toggle2FA(bool enable) async {
-    if (_twoFactorBusy) return;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-        title: Text(enable ? 'Enable 2FA?' : 'Disable 2FA?'),
-        content: Text(
-          enable
-              ? 'You will receive a 6-digit code on your email whenever you sign in.'
-              : 'You will no longer need a code to sign in. Are you sure?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: SettingsDesign.primary,
-            ),
-            child: Text(enable ? 'Enable' : 'Disable'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    setState(() => _twoFactorBusy = true);
-
-    try {
-      if (enable) {
-        await NotificationPreferenceService().request2FASetupCode();
-      } else {
-        await NotificationPreferenceService().request2FADisableCode();
-      }
-
-      if (!mounted) return;
-
-      final code = await _showOtpSheet(enable: enable);
-
-      if (code == null || code.length != 6) {
-        if (mounted) setState(() => _twoFactorBusy = false);
-        return;
-      }
-
-      final updated = enable
-          ? await NotificationPreferenceService().enableTwoFactor(code)
-          : await NotificationPreferenceService().disableTwoFactor(code);
-
-      if (!mounted) return;
-
-      setState(() {
-        _twoFactorEnabled = updated.security.twoFactorEnabled;
-        _twoFactorBusy = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            enable
-                ? 'Two-factor authentication enabled'
-                : 'Two-factor authentication disabled',
-          ),
-          backgroundColor: SettingsDesign.primary,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          margin: const EdgeInsets.all(16),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-
-      setState(() => _twoFactorBusy = false);
-      _showError(e.toString().replaceFirst('Exception: ', ''));
-    }
-  }
-
-  Future<void> _toggleHaptic(bool value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('haptic_enabled', value);
-
-    if (!mounted) return;
-
-    setState(() => _hapticEnabled = value);
   }
 
   void _showError(String msg) {
@@ -316,7 +227,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _openNewBuild() => _push(const AppUpdateScreen());
 
-  void _openDocuments() => _push(const OnboardingScreen());
+  void _openDocuments() => _push(const MyDocumentsScreen());
 
   void _openPayslips() => _push(const PayrollListScreen());
 
@@ -359,14 +270,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _openAbout() => _push(const AboutPage());
 
-  void _openContact() => _push(
-    const _StubPage(
-      title: 'Contact HR / IT',
-      icon: Icons.support_agent_rounded,
-      description:
-      'Reach HR for people-related queries and IT for technical issues.',
-    ),
-  );
+  void _openContact() => _push(const SupportScreen());
 
   void _openTicket() => _push(const HelpSupportPage());
   void _openFaq() => _push(const FAQScreen());
@@ -431,24 +335,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         iconColor: SettingsDesign.primary,
                         title: 'App Lock',
                         subtitle:
-                        'Require biometrics or device PIN/pattern to open StaffSync',
+                        'Require biometrics or device PIN/pattern to open SCAIL HRMS',
                         value: _lockEnabled,
                         onChanged: _busy ? null : _toggleLock,
                         busy: _busy,
-                      ),
-                      _divider(),
-                      _buildSwitchTile(
-                        icon: Icons.verified_user_outlined,
-                        iconBg: const Color(0xFFFEF3C7),
-                        iconColor: const Color(0xFFD97706),
-                        title: 'Two-Factor Authentication',
-                        subtitle: _twoFactorEnabled
-                            ? 'Enabled · Code required at sign-in'
-                            : 'Add an extra layer of security when signing in',
-                        value: _twoFactorEnabled,
-                        onChanged:
-                        _twoFactorBusy ? null : _toggle2FA,
-                        busy: _twoFactorBusy,
                       ),
                       _divider(),
                       _buildNavTile(
@@ -558,8 +448,17 @@ class _SettingsPageState extends State<SettingsPage> {
                         iconColor: const Color(0xFFEA580C),
                         title: 'My Documents',
                         subtitle:
-                        'Offer letter, ID proofs and verification status',
+                        'Profile documents, onboarding & verification',
                         onTap: _openDocuments,
+                      ),
+                      _divider(),
+                      _buildNavTile(
+                        icon: Icons.edit_calendar_outlined,
+                        iconBg: const Color(0xFFEEF2FF),
+                        iconColor: const Color(0xFF4F46E5),
+                        title: 'My Regularizations',
+                        subtitle: 'Track attendance regularization request status',
+                        onTap: () => _push(const MyRegularizationsScreen()),
                       ),
                       _divider(),
                       _buildNavTile(
@@ -579,6 +478,43 @@ class _SettingsPageState extends State<SettingsPage> {
                         subtitle: 'Employee handbook and HR policies',
                         onTap: _openPolicies,
                       ),
+                      _divider(),
+                      _buildNavTile(
+                        icon: Icons.work_outline_rounded,
+                        iconBg: const Color(0xFFF0FDFA),
+                        iconColor: const Color(0xFF0F766E),
+                        title: 'Open Positions & Referrals',
+                        subtitle: 'View internal openings and refer candidates',
+                        onTap: () => _push(const JobOpeningsScreen()),
+                      ),
+                      if (_isApprover) ...[
+                        if (_isHrAdmin ||
+                            _currentUser?.managerAccess?.hasPermission('approve_leave') == true ||
+                            _currentUser?.managerAccess?.hasPermission('approve_combo_off') == true ||
+                            _currentUser?.managerAccess?.hasPermission('approve_regularization') == true) ...[
+                          _divider(),
+                          _buildNavTile(
+                            icon: Icons.fact_check_outlined,
+                            iconBg: const Color(0xFFECFDF5),
+                            iconColor: const Color(0xFF059669),
+                            title: 'Approvals Center',
+                            subtitle: 'Approve or reject team requests',
+                            onTap: () => _push(const ManagerApprovalsScreen()),
+                          ),
+                        ],
+                        if (_isHrAdmin ||
+                            _currentUser?.managerAccess?.hasPermission('view_team_attendance') == true) ...[
+                          _divider(),
+                          _buildNavTile(
+                            icon: Icons.groups_outlined,
+                            iconBg: const Color(0xFFEEF2FF),
+                            iconColor: const Color(0xFF4F46E5),
+                            title: 'Team Attendance',
+                            subtitle: 'See who is clocked in, late or on leave today',
+                            onTap: () => _push(const TeamAttendanceScreen()),
+                          ),
+                        ],
+                      ],
                       _divider(),
                       _buildNavTile(
                         icon: Icons.exit_to_app_rounded,
@@ -614,17 +550,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         },
                       ),
                       _divider(),
-                      _buildSwitchTile(
-                        icon: Icons.vibration_rounded,
-                        iconBg: const Color(0xFFFEF3C7),
-                        iconColor: const Color(0xFFD97706),
-                        title: 'Haptic Feedback',
-                        subtitle: 'Vibrate on key interactions',
-                        value: _hapticEnabled,
-                        onChanged: _toggleHaptic,
-                        busy: false,
-                      ),
-                      _divider(),
                       _buildNavTile(
                         icon: Icons.system_update_outlined,
                         iconBg: const Color(0xFFEFF6FF),
@@ -638,7 +563,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         icon: Icons.info_outline_rounded,
                         iconBg: const Color(0xFFF3F4F6),
                         iconColor: const Color(0xFF6B7280),
-                        title: 'About StaffSync',
+                        title: 'About SCAIL HRMS',
                         subtitle: 'Version 1.0.0 · Information & licenses',
                         onTap: _openAbout,
                       ),
@@ -710,7 +635,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 // ── Footer ──
                 Center(
                   child: Text(
-                    'StaffSync · v1.0.0',
+                    'SCAIL HRMS · v1.0.0',
                     style: TextStyle(
                       fontSize: 12,
                       color: SettingsDesign.textMuted,
@@ -954,110 +879,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ),
-    );
-  }
-
-  Future<String?> _showOtpSheet({required bool enable}) async {
-    final controller = TextEditingController();
-
-    return showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: SettingsDesign.surface,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(24),
-              ),
-            ),
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: SettingsDesign.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  enable ? 'Verify to enable 2FA' : 'Verify to disable 2FA',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: SettingsDesign.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Enter the 6-digit code sent to your email.',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    color: SettingsDesign.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: controller,
-                  keyboardType: TextInputType.number,
-                  maxLength: 6,
-                  autofocus: true,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 24,
-                    letterSpacing: 8,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    hintText: '••••••',
-                    filled: true,
-                    fillColor: SettingsDesign.bg,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: SettingsDesign.primary,
-                    minimumSize: const Size.fromHeight(50),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: () {
-                    final code = controller.text.trim();
-
-                    if (code.length == 6) {
-                      Navigator.pop(ctx, code);
-                    }
-                  },
-                  child: const Text(
-                    'Verify',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 

@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../models/device_session.dart';
 import '../services/auth_service.dart';
+import '../widgets/app_empty_state.dart';
+import '../widgets/app_gradient_header.dart';
 
 // ─────────────────────────────────────────────────────────────
 // Design tokens (mirror DashboardDesign)
@@ -194,37 +196,24 @@ class _DevicesPageState extends State<DevicesPage> {
 
     return Scaffold(
       backgroundColor: _D.bg,
-      appBar: AppBar(
-        backgroundColor: _D.bg,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: true,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-          onPressed: () => Navigator.maybePop(context),
-        ),
-        title: const Text(
-          'Logged-in Devices',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
+      body: Column(
+        children: [
+          AppGradientHeader(
+            title: 'Logged-in Devices',
+            subtitle: 'Manage active sessions & security',
+            actionIcon: (others > 0 && !_loading) ? Icons.logout_rounded : Icons.devices_rounded,
+            actionTooltip: (others > 0 && !_loading) ? 'Sign out all other devices' : 'Devices',
+            onActionTap: (others > 0 && !_loading) ? _revokeAllOthers : null,
           ),
-        ),
-        actions: [
-          if (others > 0 && !_loading)
-            IconButton(
-              tooltip: 'Sign out all other devices',
-              onPressed: _revokeAllOthers,
-              icon: const Icon(Icons.logout_rounded, color: Colors.red, size: 22),
+          Expanded(
+            child: RefreshIndicator(
+              color: _D.primary,
+              backgroundColor: _D.surface,
+              onRefresh: _load,
+              child: _buildBody(),
             ),
+          ),
         ],
-      ),
-      body: RefreshIndicator(
-        color: _D.primary,
-        backgroundColor: _D.surface,
-        onRefresh: _load,
-        child: _buildBody(),
       ),
     );
   }
@@ -410,42 +399,11 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Widget _buildEmptyState() {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
-      decoration: BoxDecoration(
-        color: _D.surface,
-        borderRadius: BorderRadius.circular(_D.radiusMd),
-        border: Border.all(color: _D.border),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: _D.primarySoft,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Icon(Icons.devices_other_rounded,
-                color: _D.primary, size: 30),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'No active sessions',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: _D.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Signed-in devices will appear here.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: _D.textMuted),
-          ),
-        ],
-      ),
+    return const AppEmptyState(
+      icon: Icons.devices_other_rounded,
+      title: 'No active sessions',
+      subtitle: 'Signed-in devices will appear here.',
+      accentColor: _D.primary,
     );
   }
 

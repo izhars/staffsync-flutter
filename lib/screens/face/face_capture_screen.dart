@@ -100,16 +100,17 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
   final List<List<double>> _captured = [];
 
   // --- Tuning ---------------------------------------------------------------
-  static const double _consistencyThreshold = 0.5;
+  static const double _consistencyThreshold = 0.62;
   static const int _maxRejects = 4;
   static const Duration _frameGap = Duration(milliseconds: 50);
-  static const Duration _sampleGap = Duration(milliseconds: 150);
+  static const Duration _sampleGap = Duration(milliseconds: 180);
 
   static const double _maxFaceRatio = 1.0;
   static const double _maxCenterOffsetX = 0.24;
   static const double _maxCenterOffsetY = 0.24;
-  static const double _maxYawDegrees = 20.0;
-  static const double _maxPitchDegrees = 20.0;
+  static const double _maxYawDegrees = 18.0;
+  static const double _maxPitchDegrees = 16.0;
+  static const double _maxRollDegrees = 14.0;
 
   // Anti-spoof
   static const double _minLiveScore = 0.5; // keep in sync with enrollment
@@ -388,12 +389,19 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
       return;
     }
 
-    // 5) Pose gate (sample capture only)
-    final yaw = face.headEulerAngleY ?? 0.0;
-    final pitch = face.headEulerAngleX ?? 0.0;
-    if (yaw.abs() > _maxYawDegrees || pitch.abs() > _maxPitchDegrees) {
+    // 5) Pose & landmark quality gate (sample capture only)
+    final poseCheck = _recognition.evaluatePoseAndLandmarks(
+      face,
+      maxYaw: _maxYawDegrees,
+      maxPitch: _maxPitchDegrees,
+      maxRoll: _maxRollDegrees,
+    );
+    if (!poseCheck.isAcceptable) {
       _setAligned(false);
-      _setStatus('Look straight at the camera', _CaptureState.warning);
+      _setStatus(
+        poseCheck.rejectionReason ?? 'Look straight at the camera',
+        _CaptureState.warning,
+      );
       return;
     }
     _setAligned(true);
@@ -406,12 +414,20 @@ class _FaceCaptureScreenState extends State<FaceCaptureScreen>
       _CaptureState.good,
     );
 
-    final sample = await _recognition.extractSample(
-      image,
-      face,
-      inputImage.metadata!.rotation,
-      cam.description.lensDirection,
-    );
+    final FaceSample sample;
+    try {
+      sample = await _recognition.extractSample(
+        image,
+        face,
+        inputImage.metadata!.rotation,
+        cam.description.lensDirection,
+        enforceQuality: true,
+      );
+    } on StateError catch (err) {
+      _lastCapture = DateTime.now();
+      _setStatus(err.message, _CaptureState.warning);
+      return;
+    }
     if (_disposed || !mounted || _finishing) return;
     final embedding = sample.embedding;
 

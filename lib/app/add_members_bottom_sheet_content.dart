@@ -144,7 +144,16 @@ class _AddMembersBottomSheetContentState extends State<AddMembersBottomSheetCont
                 }
 
                 final data = snapshot.data!['data'] as Map<String, dynamic>;
-                List<dynamic> nonAddedUsers = data['nonAddedUsers'] ?? [];
+                List<dynamic> nonAddedUsers = (data['nonAddedUsers'] as List? ?? [])
+                    .where((u) {
+                      final r = (u is Map ? u['role'] : null)
+                              ?.toString()
+                              .toLowerCase()
+                              .replaceAll(' ', '_') ??
+                          '';
+                      return r != 'platform_superadmin';
+                    })
+                    .toList();
                 final filteredUsers = _searchController.text.isEmpty
                     ? nonAddedUsers
                     : nonAddedUsers.where((user) =>

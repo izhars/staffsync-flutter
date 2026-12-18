@@ -315,7 +315,7 @@ class NetworkService {
   String _extractErrorMessage(http.Response response) {
     try {
       final decoded = jsonDecode(response.body);
-      return decoded['message'] ?? "Something went wrong";
+      return decoded['message'] ?? decoded['error'] ?? "Something went wrong";
     } catch (_) {
       return "Something went wrong (${response.statusCode})";
     }

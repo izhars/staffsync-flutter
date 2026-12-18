@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import 'package:staffsync/services/announcement_api.dart';
+import '../widgets/app_empty_state.dart';
 import '../models/announcement.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
@@ -435,48 +436,11 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
   // ===================== EMPTY / ERROR =====================
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AnnouncementDesign.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: const BoxDecoration(
-                color: AnnouncementDesign.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.campaign_outlined,
-                size: 42,
-                color: AnnouncementDesign.primary,
-              ),
-            ),
-            const SizedBox(height: AnnouncementDesign.lg),
-            const Text(
-              'No Announcements Yet',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AnnouncementDesign.textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: AnnouncementDesign.sm),
-            const Text(
-              'Check back later for updates from your team.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: AnnouncementDesign.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const AppEmptyState(
+      icon: Icons.campaign_outlined,
+      title: 'No Announcements Yet',
+      subtitle: 'Check back later for updates from your team.',
+      accentColor: AnnouncementDesign.primary,
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../component/combo_off_card.dart';
 import '../models/combo_off.dart';
 import '../services/auth_service.dart';
+import '../widgets/app_empty_state.dart';
 import '../services/combo_services.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
@@ -1086,48 +1087,11 @@ class _ComboOffScreenState extends State<ComboOffScreen> {
   // ===================== EMPTY / ERROR =====================
 
   Widget _buildEmptyWidget() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(ComboDesign.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: const BoxDecoration(
-                color: ComboDesign.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.event_busy_rounded,
-                size: 42,
-                color: ComboDesign.primary,
-              ),
-            ),
-            const SizedBox(height: ComboDesign.lg),
-            const Text(
-              'No Combo Offs Yet',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: ComboDesign.textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: ComboDesign.sm),
-            const Text(
-              'Tap the "Apply" button below to submit your first request.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: ComboDesign.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const AppEmptyState(
+      icon: Icons.event_busy_rounded,
+      title: 'No Combo Offs Yet',
+      subtitle: 'Tap the "Apply" button below to submit your first request.',
+      accentColor: ComboDesign.primary,
     );
   }
 

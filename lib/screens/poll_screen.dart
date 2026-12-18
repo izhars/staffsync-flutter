@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../services/poll_service.dart';
+import '../widgets/app_empty_state.dart';
 import 'poll_results_screen.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
@@ -350,48 +351,11 @@ class _PollScreenState extends State<PollScreen>
   // ===================== EMPTY =====================
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(PollDesign.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 96,
-              height: 96,
-              decoration: const BoxDecoration(
-                color: PollDesign.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.poll_outlined,
-                size: 42,
-                color: PollDesign.primary,
-              ),
-            ),
-            const SizedBox(height: PollDesign.lg),
-            const Text(
-              'No Polls Available',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: PollDesign.textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: PollDesign.sm),
-            const Text(
-              'Check back later for new polls from your team.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: PollDesign.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const AppEmptyState(
+      icon: Icons.poll_outlined,
+      title: 'No Polls Available',
+      subtitle: 'Check back later for new polls from your team.',
+      accentColor: PollDesign.primary,
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+import '../widgets/app_empty_state.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../services/holiday_api.dart';
 
@@ -944,47 +945,11 @@ class _PremiumHolidayCalendarState extends State<PremiumHolidayCalendar>
   }
 
   Widget _buildEmptyState() {
-    return Padding(
-      padding: const EdgeInsets.all(HolidayDesign.xl),
-      child: Center(
-        child: Column(
-          children: [
-            Container(
-              width: 88,
-              height: 88,
-              decoration: const BoxDecoration(
-                color: HolidayDesign.surfaceMuted,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.event_busy_rounded,
-                size: 36,
-                color: HolidayDesign.textMuted,
-              ),
-            ),
-            const SizedBox(height: HolidayDesign.md),
-            const Text(
-              'No holidays',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: HolidayDesign.textPrimary,
-                letterSpacing: -0.2,
-              ),
-            ),
-            const SizedBox(height: HolidayDesign.xs + 2),
-            const Text(
-              'Select another date to view holidays',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: HolidayDesign.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const AppEmptyState(
+      icon: Icons.event_busy_rounded,
+      title: 'No holidays',
+      subtitle: 'Select another date to view holidays',
+      accentColor: HolidayDesign.primary,
     );
   }
 

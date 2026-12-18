@@ -58,7 +58,7 @@
     <!-- ================= APPLICATION ================= -->
     <application
         android:name="${applicationName}"
-        android:label="StaffSync"
+        android:label="SCAIL HRMS"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
         android:allowBackup="true"

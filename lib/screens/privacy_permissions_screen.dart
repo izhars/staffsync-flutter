@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:local_auth/local_auth.dart';
+import '../widgets/app_gradient_header.dart';
 
 // ===================== DESIGN TOKENS (mirrors DashboardDesign) =====================
 
@@ -135,7 +136,7 @@ class _PrivacyPermissionsScreenState extends State<PrivacyPermissionsScreen> {
       title: 'Personal Information',
       description: 'Employee profile and account details.',
       details:
-      'Your name, contact details and employment information are stored securely and used only for HR operations within StaffSync.',
+      'Your name, contact details and employment information are stored securely and used only for HR operations within SCAIL HRMS.',
     ),
     PrivacyInfoItem(
       icon: Icons.place_outlined,
@@ -161,7 +162,7 @@ class _PrivacyPermissionsScreenState extends State<PrivacyPermissionsScreen> {
     PrivacyInfoItem(
       icon: Icons.lock_outline_rounded,
       title: 'Data Security',
-      description: 'How StaffSync protects employee information.',
+      description: 'How SCAIL HRMS protects employee information.',
       details:
       'All data is encrypted in transit (TLS) and at rest. Access is strictly role-based and audited.',
     ),
@@ -260,7 +261,7 @@ class _PrivacyPermissionsScreenState extends State<PrivacyPermissionsScreen> {
     }
     try {
       final ok = await _localAuth.authenticate(
-        localizedReason: 'Enable biometric sign-in for StaffSync',
+        localizedReason: 'Enable biometric sign-in for SCAIL HRMS',
         options: const AuthenticationOptions(
           biometricOnly: true,
           stickyAuth: true,
@@ -339,70 +340,65 @@ class _PrivacyPermissionsScreenState extends State<PrivacyPermissionsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: PermissionDesign.bg,
-      appBar: AppBar(
-        backgroundColor: PermissionDesign.bg,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        title: const Text(
-          'Privacy & Permissions',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: PermissionDesign.textPrimary,
-            letterSpacing: -0.2,
+      body: Column(
+        children: [
+          const AppGradientHeader(
+            title: 'Privacy & Permissions',
+            subtitle: 'Control device access & data privacy',
+            actionIcon: Icons.privacy_tip_outlined,
           ),
-        ),
-        centerTitle: false,
-        iconTheme: const IconThemeData(color: PermissionDesign.textPrimary),
-      ),
-      body: RefreshIndicator(
-        color: PermissionDesign.primary,
-        backgroundColor: PermissionDesign.surface,
-        onRefresh: () async {
-          await _checkAllPermissions();
-          await _checkBiometrics();
-        },
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: PermissionDesign.xl),
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            const SizedBox(height: PermissionDesign.lg),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: PermissionDesign.md,
+          Expanded(
+            child: RefreshIndicator(
+              color: PermissionDesign.primary,
+              backgroundColor: PermissionDesign.surface,
+              onRefresh: () async {
+                await _checkAllPermissions();
+                await _checkBiometrics();
+              },
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: PermissionDesign.xl),
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: PermissionDesign.lg),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PermissionDesign.md,
+                    ),
+                    child: _header(),
+                  ),
+                  _buildSectionHeader(
+                    title: 'Data Privacy',
+                    subtitle: 'How your information is handled',
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PermissionDesign.md,
+                    ),
+                    child: _dataPrivacyCard(),
+                  ),
+                  _buildSectionHeader(
+                    title: 'App Permissions',
+                    subtitle: 'Control device access',
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PermissionDesign.md,
+                    ),
+                    child: _appPermissionsCard(),
+                  ),
+                  const SizedBox(height: PermissionDesign.lg),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: PermissionDesign.md,
+                    ),
+                    child: _privacyFooter(),
+                  ),
+                  const SizedBox(height: PermissionDesign.lg),
+                ],
               ),
-              child: _header(),
             ),
-            _buildSectionHeader(
-              title: 'Data Privacy',
-              subtitle: 'How your information is handled',
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: PermissionDesign.md,
-              ),
-              child: _dataPrivacyCard(),
-            ),
-            _buildSectionHeader(
-              title: 'App Permissions',
-              subtitle: 'Control device access',
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: PermissionDesign.md,
-              ),
-              child: _appPermissionsCard(),
-            ),
-            const SizedBox(height: PermissionDesign.lg),
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: PermissionDesign.md,
-              ),
-              child: _privacyFooter(),
-            ),
-            const SizedBox(height: PermissionDesign.lg),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -478,7 +474,7 @@ class _PrivacyPermissionsScreenState extends State<PrivacyPermissionsScreen> {
                 SizedBox(height: 4),
                 Text(
                   'Manage your personal data and device access. '
-                      'StaffSync only requests what is essential.',
+                      'SCAIL HRMS only requests what is essential.',
                   style: PermissionDesign.tileSubtitle,
                 ),
               ],
@@ -689,7 +685,7 @@ class _PrivacyPermissionsScreenState extends State<PrivacyPermissionsScreen> {
           ),
           const SizedBox(height: PermissionDesign.sm),
           const Text(
-            'StaffSync never sells your data. All information is encrypted '
+            'SCAIL HRMS never sells your data. All information is encrypted '
                 'and used strictly for employment purposes.',
             style: TextStyle(
               fontSize: 12.5,

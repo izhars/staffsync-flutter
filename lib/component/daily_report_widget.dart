@@ -503,17 +503,27 @@ class DailyReportWidget extends StatelessWidget {
   bool _canRegularize(Map<String, dynamic> attendance, DateTime date) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
     final cardDate = DateTime(date.year, date.month, date.day);
+    final daysAgo = today.difference(cardDate).inDays;
 
-    // Only allow regularization on the immediately previous day (hide today and older days)
-    if (!cardDate.isAtSameMomentAs(yesterday)) return false;
+    // Allow regularization for today or any day in the last 15 days
+    if (daysAgo < 0 || daysAgo > 15) return false;
 
     final status = (attendance['status'] ?? '').toString().toLowerCase();
     if (status == 'holiday' ||
         status == 'public-holiday' ||
         status == 'weekly-off' ||
+        status == 'weeklyoff' ||
+        status == 'on-leave' ||
+        status == 'leave' ||
+        status == 'combo-off' ||
+        status == 'non-working-day' ||
         status == 'upcoming') {
+      return false;
+    }
+
+    final reg = attendance['regularization'];
+    if (reg is Map && reg['isRegularized'] == true) {
       return false;
     }
     return true;

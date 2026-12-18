@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shimmer/shimmer.dart';
 import '../models/about.dart';
+import '../app/constants.dart';
 
 // ===================== SHARED DESIGN TOKENS =====================
 class AboutDesign {
@@ -70,7 +71,7 @@ class _AboutPageState extends State<AboutPage>
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
 
-  final String _apiUrl = 'http://192.168.1.51:7000/api/about';
+  final String _apiUrl = '${AppConstants.apiBaseUrl}/about';
 
   @override
   void initState() {

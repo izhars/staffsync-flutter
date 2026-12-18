@@ -57,7 +57,7 @@ class NotificationManager {
     await android?.createNotificationChannel(
       const AndroidNotificationChannel(
         _callChannelId,
-        'StaffSync Calls',
+        'SCAIL HRMS Calls',
         description: 'Incoming & ongoing call notifications',
         importance: Importance.max,
         playSound: true,
@@ -115,7 +115,7 @@ class NotificationManager {
       // Android details
       final androidDetails = AndroidNotificationDetails(
         _callChannelId,
-        'StaffSync Calls',
+        'SCAIL HRMS Calls',
         channelDescription: 'Incoming & ongoing call notifications',
         importance: Importance.max,
         priority: Priority.max,

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../screens/notification_screen.dart';
 import '../services/avatar_api.dart';
+import '../services/local_notification_service.dart';
 import '../widgets/route_observer.dart';
 
 class TopBar extends StatefulWidget implements PreferredSizeWidget {
@@ -25,15 +27,19 @@ class TopBar extends StatefulWidget implements PreferredSizeWidget {
 }
 
 class _TopBarState extends State<TopBar> with RouteAware {
+  final LocalNotificationService _notificationService =
+      LocalNotificationService();
   File? _avatar;
   bool _isLoadingAvatar = false;
   bool _hasLocalAvatar = false;
   bool _isSubscribed = false;
+  int _unreadCount = 0;
 
   @override
   void initState() {
     super.initState();
     _loadAvatar();
+    _loadUnreadCount();
   }
 
   @override
@@ -65,6 +71,25 @@ class _TopBarState extends State<TopBar> with RouteAware {
   @override
   void didPopNext() {
     _loadAvatar();
+    _loadUnreadCount();
+  }
+
+  Future<void> _loadUnreadCount() async {
+    try {
+      final count = await _notificationService.getUnreadCount();
+      if (!mounted) return;
+      setState(() => _unreadCount = count);
+    } catch (_) {
+      // Keep existing badge count on transient errors
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const NotificationScreen()),
+    );
+    _loadUnreadCount();
   }
 
   Future<void> _loadAvatar() async {
@@ -99,9 +124,8 @@ class _TopBarState extends State<TopBar> with RouteAware {
     }
   }
 
-  // Helper method to get the profile image
+  // Helper method to get the profile image (returns null when no photo so we render a clean placeholder)
   ImageProvider? _getProfileImage() {
-    // Priority 1: local image if available
     if (_hasLocalAvatar && _avatar != null) {
       try {
         return FileImage(_avatar!);
@@ -110,13 +134,32 @@ class _TopBarState extends State<TopBar> with RouteAware {
       }
     }
 
-    // Priority 2: network image
     if (widget.avatarUrl != null && widget.avatarUrl!.isNotEmpty) {
       return NetworkImage(widget.avatarUrl!);
     }
 
-    // Priority 3: default asset
-    return const AssetImage('assets/profile.png');
+    return null;
+  }
+
+  Widget _buildAvatarPlaceholder(bool isDark) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? const [Color(0xFF134E4A), Color(0xFF0F766E)]
+              : const [Color(0xFFCCFBF1), Color(0xFF99F6E4)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.person_rounded,
+          size: 20,
+          color: isDark ? const Color(0xFF5EEAD4) : const Color(0xFF0F766E),
+        ),
+      ),
+    );
   }
 
   List<String> _splitAddress(String address) {
@@ -186,7 +229,7 @@ class _TopBarState extends State<TopBar> with RouteAware {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              // Avatar / Drawer trigger
+              // Avatar / Drawer trigger (Rounded Square)
               GestureDetector(
                 onTap: widget.onAvatarTap ??
                     () => Scaffold.of(context).openDrawer(),
@@ -194,43 +237,41 @@ class _TopBarState extends State<TopBar> with RouteAware {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
+                      width: 40,
+                      height: 40,
                       padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(
                           color: isDark
                               ? const Color(0xFF334155)
                               : const Color(0xFFCBD5E1),
-                          width: 1.5,
+                          width: 1.4,
                         ),
+                        color: pillBg,
                       ),
-                      child: _isLoadingAvatar
-                          ? CircleAvatar(
-                              radius: 18,
-                              backgroundColor: pillBg,
-                              child: const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: accent,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(9.5),
+                        child: _isLoadingAvatar
+                            ? const Center(
+                                child: SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: accent,
+                                  ),
                                 ),
-                              ),
-                            )
-                          : CircleAvatar(
-                              radius: 18,
-                              backgroundColor: pillBg,
-                              backgroundImage: _getProfileImage(),
-                              child: !_hasLocalAvatar &&
-                                      (widget.avatarUrl == null ||
-                                          widget.avatarUrl!.isEmpty)
-                                  ? Icon(
-                                      Icons.person_outline_rounded,
-                                      size: 18,
-                                      color: textSecondary,
-                                    )
-                                  : null,
-                            ),
+                              )
+                            : _getProfileImage() != null
+                                ? Image(
+                                    image: _getProfileImage()!,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        _buildAvatarPlaceholder(isDark),
+                                  )
+                                : _buildAvatarPlaceholder(isDark),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     Icon(
@@ -313,6 +354,70 @@ class _TopBarState extends State<TopBar> with RouteAware {
                                   ],
                                 ),
                         ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(width: 8),
+
+              // Notification Bell with Unread Badge
+              Material(
+                color: pillBg,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _openNotifications,
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: border),
+                    ),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        Icon(
+                          _unreadCount > 0
+                              ? Icons.notifications_rounded
+                              : Icons.notifications_none_rounded,
+                          size: 20,
+                          color: _unreadCount > 0 ? accent : textPrimary,
+                        ),
+                        if (_unreadCount > 0)
+                          Positioned(
+                            right: 3,
+                            top: 3,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 1,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 16,
+                                minHeight: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEF4444),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: surface, width: 1.5),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  _unreadCount > 99 ? '99+' : '$_unreadCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.1,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   ),

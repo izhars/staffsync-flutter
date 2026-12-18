@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import '../services/api_exception.dart';
 import '../services/payroll_api.dart';
+import '../widgets/app_empty_state.dart';
 import 'sal_slip_detail_screen.dart';
 
 class AppDesign {
@@ -95,6 +96,7 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
   bool loading = true;
   String? error;
   List<dynamic> payrolls = [];
+  int? _selectedYear;
 
   @override
   void initState() {
@@ -105,6 +107,10 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
   Future<void> _loadPayrolls() async {
     try {
       payrolls = await _payrollService.fetchMyPayrolls();
+      final years = _availableYears;
+      if (years.isNotEmpty && (_selectedYear == null || !years.contains(_selectedYear))) {
+        _selectedYear = years.first;
+      }
       error = null;
     } on ApiException catch (e) {
       error = e.message;
@@ -263,6 +269,151 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
     );
   }
 
+  List<int> get _availableYears {
+    final set = <int>{};
+    for (final p in payrolls) {
+      if (p is Map) {
+        final y = int.tryParse((p['year'] ?? '').toString());
+        if (y != null) set.add(y);
+      }
+    }
+    final list = set.toList()..sort((a, b) => b.compareTo(a));
+    return list;
+  }
+
+  double _toNum(dynamic v) =>
+      v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0.0;
+
+  Widget _buildYtdSummaryCard() {
+    final years = _availableYears;
+    final activeYear = _selectedYear ?? (years.isNotEmpty ? years.first : DateTime.now().year);
+    final yearSlips = payrolls
+        .whereType<Map>()
+        .where((p) => int.tryParse((p['year'] ?? '').toString()) == activeYear)
+        .toList();
+
+    double totalNet = 0;
+    double totalGross = 0;
+    double totalDeductions = 0;
+    for (final p in yearSlips) {
+      final net = _toNum(p['netSalary']);
+      final gross = _toNum(p['grossSalary'] ?? (p['earnings'] is Map ? p['earnings']['total'] : null));
+      final ded = _toNum(p['totalDeductions'] ?? (p['deductions'] is Map ? p['deductions']['total'] : null));
+      totalNet += net;
+      totalGross += gross > 0 ? gross : net;
+      totalDeductions += ded > 0 ? ded : (gross > net ? gross - net : 0);
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppDesign.md),
+      padding: const EdgeInsets.all(AppDesign.md),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppDesign.primary, AppDesign.primaryDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppDesign.radiusLg),
+        boxShadow: AppDesign.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'YTD Payroll Summary',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              if (years.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int>(
+                      value: activeYear,
+                      dropdownColor: AppDesign.primaryDark,
+                      iconEnabledColor: Colors.white,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      items: years
+                          .map((y) => DropdownMenuItem(value: y, child: Text('$y')))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _selectedYear = v);
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '₹ ${totalNet.toStringAsFixed(0)}',
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+              letterSpacing: -0.5,
+            ),
+          ),
+          const Text(
+            'Total Net Paid',
+            style: TextStyle(fontSize: 11.5, color: Colors.white70, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _ytdStat('Gross', '₹ ${totalGross.toStringAsFixed(0)}'),
+              ),
+              Expanded(
+                child: _ytdStat('Deductions', '₹ ${totalDeductions.toStringAsFixed(0)}'),
+              ),
+              Expanded(
+                child: _ytdStat('Slips', '${yearSlips.length}'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ytdStat(String label, String value) {
+    return Container(
+      margin: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 10.5, color: Colors.white70)),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBody() {
     if (loading) return _buildSkeletonLoader();
     if (error != null) return _buildErrorWidget();
@@ -279,10 +430,11 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
           AppDesign.md,
           AppDesign.xl,
         ),
-        itemCount: payrolls.length,
+        itemCount: payrolls.length + 1,
         separatorBuilder: (_, __) => const SizedBox(height: AppDesign.sm + 4),
         itemBuilder: (context, index) {
-          final payroll = payrolls[index] as Map<String, dynamic>;
+          if (index == 0) return _buildYtdSummaryCard();
+          final payroll = payrolls[index - 1] as Map<String, dynamic>;
           return _payrollCard(payroll, context);
         },
       ),
@@ -292,48 +444,11 @@ class _PayrollListScreenState extends State<PayrollListScreen> {
   // ===================== STATES =====================
 
   Widget _buildEmptyWidget() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppDesign.xl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 104,
-              height: 104,
-              decoration: const BoxDecoration(
-                color: AppDesign.neutralSoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.receipt_long_rounded,
-                size: 46,
-                color: AppDesign.textMuted,
-              ),
-            ),
-            const SizedBox(height: AppDesign.lg),
-            const Text(
-              'No salary slips found',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: AppDesign.textPrimary,
-                letterSpacing: -0.3,
-              ),
-            ),
-            const SizedBox(height: AppDesign.sm),
-            const Text(
-              'Your payslips will appear here once generated',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppDesign.textMuted,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return const AppEmptyState(
+      icon: Icons.receipt_long_rounded,
+      title: 'No salary slips found',
+      subtitle: 'Your payslips will appear here once generated',
+      accentColor: AppDesign.primary,
     );
   }
 
