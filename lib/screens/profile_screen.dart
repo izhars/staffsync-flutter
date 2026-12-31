@@ -628,12 +628,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (s != null)
         ..._section('Shift', [
           ('Name', s.name),
-          ('Timing', s.displayTiming ?? '${s.startTime} - ${s.endTime}'),
+          ('Timing', _formatShiftRange(s.startTime, s.endTime, s.displayTiming)),
           ('Code', s.code),
           ('Break', '${s.breakDuration} minutes'),
           ('Grace period', '${s.gracePeriod} minutes'),
         ]),
     ];
+  }
+
+  String _formatShiftTime(String raw) {
+    final parts = raw.trim().split(':');
+    if (parts.length < 2) return raw;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1].replaceAll(RegExp(r'[^0-9]'), ''));
+    if (h == null || m == null) return raw;
+    final period = h >= 12 ? 'PM' : 'AM';
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    return '${h12.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')} $period';
+  }
+
+  String _formatShiftRange(String? start, String? end, String? fallback) {
+    final s = (start ?? '').trim();
+    final e = (end ?? '').trim();
+    if (s.isNotEmpty && e.isNotEmpty) {
+      return '${_formatShiftTime(s)} - ${_formatShiftTime(e)}';
+    }
+    return fallback ?? '';
   }
 
   List<Widget> _pay() {

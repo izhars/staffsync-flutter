@@ -102,10 +102,16 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
 
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _messageController = TextEditingController();
+  final ScrollController _directoryScrollController = ScrollController();
 
   List<Employee> employees = [];
   List<Employee> filteredEmployees = [];
   bool isLoading = true;
+  bool _isLoadingMore = false;
+  bool _hasMoreEmployees = true;
+  int _currentPage = 1;
+  int _totalEmployees = 0;
+  Timer? _searchDebounce;
   bool _isSocketConnected = false;
   String _searchQuery = '';
   String _selectedDepartmentFilter = 'All';
@@ -130,7 +136,17 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    _directoryScrollController.addListener(_onDirectoryScroll);
     _initialize();
+  }
+
+  void _onDirectoryScroll() {
+    if (!_directoryScrollController.hasClients) return;
+    if (_isLoadingMore || !_hasMoreEmployees || isLoading) return;
+    final pos = _directoryScrollController.position;
+    if (pos.pixels >= pos.maxScrollExtent - 250) {
+      _loadEmployees(reset: false);
+    }
   }
 
   Future<void> _initialize() async {
@@ -171,8 +187,25 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
     return null;
   }
 
+  Employee? _employeeFromParticipant(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = raw['user'] is Map
+        ? Map<String, dynamic>.from(raw['user'] as Map)
+        : Map<String, dynamic>.from(raw);
+    final emp = Employee.fromJson(map);
+    if (emp.id.isEmpty) return null;
+    if (emp.fullName.trim().isEmpty && emp.employeeId.trim().isEmpty) {
+      return null;
+    }
+    return emp;
+  }
+
   void _onConversationsUpdated(List<Conversation> convs) {
     final mapped = <String, Conversation>{};
+    final newEmployeesFromConvs = <Employee>[];
+    final knownIds = employees.map((e) => e.id).toSet();
+    bool missingParticipantDetails = false;
+
     for (final conv in convs) {
       if (conv.type != 'direct') continue;
       String? otherId = _extractParticipantId(conv.otherParticipant);
@@ -191,13 +224,28 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
         if (existing == null || conv.updatedAt.isAfter(existing.updatedAt)) {
           mapped[otherId] = conv;
         }
+        if (!knownIds.contains(otherId)) {
+          final emp = _employeeFromParticipant(conv.otherParticipant);
+          if (emp != null) {
+            newEmployeesFromConvs.add(emp);
+            knownIds.add(emp.id);
+          } else if (conv.otherParticipant is! Map) {
+            missingParticipantDetails = true;
+          }
+        }
       }
     }
     if (!mounted) return;
     setState(() {
       _conversationByUserId = mapped;
+      if (newEmployeesFromConvs.isNotEmpty) {
+        employees = [...newEmployeesFromConvs, ...employees];
+      }
       _applyFilters();
     });
+    if (missingParticipantDetails) {
+      _chatService.fetchConversations();
+    }
   }
 
   Future<void> _initializeCallSocket() async {
@@ -237,38 +285,81 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
     return token;
   }
 
-  Future<void> _loadEmployees() async {
+  Future<void> _loadEmployees({bool reset = true}) async {
+    if (!reset && (_isLoadingMore || !_hasMoreEmployees)) return;
     try {
-      setState(() => isLoading = true);
-      final data = await _employeeService.getAllEmployees();
-      final currentUserId = await _authService.getUserId();
+      final targetPage = reset ? 1 : _currentPage + 1;
+      if (reset) {
+        setState(() => isLoading = true);
+      } else {
+        setState(() => _isLoadingMore = true);
+      }
+
+      final result = await _employeeService.getEmployeesPaginated(
+        page: targetPage,
+        limit: 30,
+        search: _searchQuery,
+      );
+      final currentUserId = _currentUserId ?? await _authService.getUserId();
       _currentUserId = currentUserId;
-      final employeeList = data
+
+      final rawList = (result['employees'] as List<Map<String, dynamic>>?) ?? [];
+      final fetched = rawList
           .map((e) => Employee.fromJson(e))
           .where((emp) => emp.id != currentUserId)
           .toList();
 
       if (!mounted) return;
       setState(() {
-        employees = employeeList;
+        if (reset) {
+          final fetchedIds = fetched.map((e) => e.id).toSet();
+          final activeConvExtras = <Employee>[];
+          for (final conv in _conversationByUserId.values) {
+            final emp = _employeeFromParticipant(conv.otherParticipant);
+            if (emp != null &&
+                emp.id != currentUserId &&
+                !fetchedIds.contains(emp.id)) {
+              activeConvExtras.add(emp);
+              fetchedIds.add(emp.id);
+            }
+          }
+          employees = [...activeConvExtras, ...fetched];
+        } else {
+          final existingIds = employees.map((e) => e.id).toSet();
+          for (final emp in fetched) {
+            if (!existingIds.contains(emp.id)) {
+              employees.add(emp);
+              existingIds.add(emp.id);
+            }
+          }
+        }
+        _currentPage = (result['page'] as int?) ?? targetPage;
+        _hasMoreEmployees = result['hasMore'] == true;
+        _totalEmployees = (result['total'] as int?) ?? employees.length;
         _applyFilters();
         isLoading = false;
+        _isLoadingMore = false;
       });
 
-      // Load HR availability in background for unavailable-HR chat alerts/dialogs
-      _employeeService.getAllHRs().then((hrs) {
-        if (!mounted) return;
-        final map = <String, Map<String, dynamic>>{};
-        for (final hr in hrs) {
-          final id = (hr['_id'] ?? '').toString();
-          if (id.isNotEmpty) map[id] = hr;
-        }
-        setState(() => _hrAvailabilityById = map);
-      }).catchError((_) {});
+      if (reset) {
+        // Load HR availability in background for unavailable-HR chat alerts/dialogs
+        _employeeService.getAllHRs().then((hrs) {
+          if (!mounted) return;
+          final map = <String, Map<String, dynamic>>{};
+          for (final hr in hrs) {
+            final id = (hr['_id'] ?? '').toString();
+            if (id.isNotEmpty) map[id] = hr;
+          }
+          setState(() => _hrAvailabilityById = map);
+        }).catchError((_) {});
+      }
     } catch (e) {
       debugPrint('❌ Error loading employees: $e');
       if (mounted) {
-        setState(() => isLoading = false);
+        setState(() {
+          isLoading = false;
+          _isLoadingMore = false;
+        });
         _showSnackBar('Failed to load team members');
       }
     }
@@ -803,6 +894,12 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
     setState(() {
       _searchQuery = query;
       _applyFilters();
+    });
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) {
+        _loadEmployees(reset: true);
+      }
     });
   }
 
@@ -1727,10 +1824,30 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
               child: filteredEmployees.isEmpty
                   ? _buildEmptyState()
                   : ListView.separated(
+                      controller: _directoryScrollController,
                       padding: const EdgeInsets.only(bottom: ChatDesign.lg),
-                      itemCount: filteredEmployees.length,
+                      itemCount: filteredEmployees.length + (_hasMoreEmployees ? 1 : 0),
                       separatorBuilder: (_, __) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
+                        if (index >= filteredEmployees.length) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Center(
+                              child: _isLoadingMore
+                                  ? const SizedBox(
+                                      width: 24,
+                                      height: 24,
+                                      child: CircularProgressIndicator(strokeWidth: 2.2),
+                                    )
+                                  : TextButton(
+                                      onPressed: () => _loadEmployees(reset: false),
+                                      child: Text(
+                                        'Load more (${employees.length}/$_totalEmployees)',
+                                      ),
+                                    ),
+                            ),
+                          );
+                        }
                         final emp = filteredEmployees[index];
                         return _buildEmployeeCard(emp);
                       },
@@ -2164,6 +2281,8 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _directoryScrollController.dispose();
     _tabController.dispose();
     _conversationsSubscription?.cancel();
     _chatService.dispose();

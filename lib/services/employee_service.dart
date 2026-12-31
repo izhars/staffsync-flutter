@@ -4,55 +4,107 @@ import 'network_service.dart';
 class EmployeeService {
   final NetworkService _network = NetworkService();
 
+  Map<String, dynamic> _mapEmployeeJson(dynamic emp) {
+    return {
+      'id': emp['_id'] ?? emp['id'],
+      'employeeId': emp['employeeId'] ?? '',
+      'firstName': emp['firstName'] ?? '',
+      'lastName': emp['lastName'] ?? '',
+      'fullName': '${emp['firstName'] ?? ''} ${emp['lastName'] ?? ''}'.trim(),
+      'email': emp['email'] ?? '',
+      'phone': emp['phone'] ?? '',
+      'designation': emp['designation'] ?? '',
+      'department': emp['department'] is Map
+          ? Map<String, dynamic>.from(emp['department'])
+          : {},
+      'profilePicture': emp['profilePicture'] ?? '',
+      'role': emp['role'] ?? 'employee',
+      'isActive': emp['isActive'] ?? true,
+      'status': emp['status'] ?? 'active',
+      'createdAt': emp['createdAt'],
+      'updatedAt': emp['updatedAt'],
+      'lastLogin': emp['lastLogin'],
+      'lastSeen': emp['lastSeen'],
+      // Add other fields you might need for chat
+      'fcmToken': emp['fcmToken'] ?? '',
+      'socketIds': emp['socketIds'] ?? [],
+      'faceBypassUntil': emp['faceBypassUntil'],
+      'faceBypassReason': emp['faceBypassReason'],
+      'dateOfJoining': emp['dateOfJoining'],
+      'employmentType': emp['employmentType'],
+      'workMode': emp['workMode'],
+      'workLocation': emp['workLocation'],
+      'highestQualification': emp['highestQualification'],
+      'totalExperienceYears': emp['totalExperienceYears'],
+      'workExperience': emp['workExperience'] ?? [],
+      'reportingManager': emp['reportingManager'],
+    };
+  }
+
+  /// 🔹 Get employees with pagination and optional search
+  Future<Map<String, dynamic>> getEmployeesPaginated({
+    int page = 1,
+    int limit = 30,
+    String? search,
+    bool? isActive,
+  }) async {
+    try {
+      final params = <String, String>{
+        'page': page.toString(),
+        'limit': limit.toString(),
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        if (isActive != null) 'isActive': isActive.toString(),
+      };
+
+      final response = await _network.getWithParams('/employees', params: params);
+
+      if (response['success'] == true && response['employees'] != null) {
+        final List<dynamic> list = response['employees'];
+        final mapped = list.map<Map<String, dynamic>>(_mapEmployeeJson).toList();
+        final pagination = response['pagination'] is Map
+            ? Map<String, dynamic>.from(response['pagination'])
+            : <String, dynamic>{};
+        final total = (pagination['total'] as num?)?.toInt() ?? mapped.length;
+        final curPage = (pagination['page'] as num?)?.toInt() ?? page;
+        final totalPages = (pagination['totalPages'] as num?)?.toInt() ??
+            (mapped.length < limit ? curPage : curPage + 1);
+        final hasMore = pagination['hasNextPage'] == true || curPage < totalPages;
+
+        return {
+          'employees': mapped,
+          'total': total,
+          'page': curPage,
+          'totalPages': totalPages,
+          'hasMore': hasMore,
+        };
+      }
+
+      return {
+        'employees': <Map<String, dynamic>>[],
+        'total': 0,
+        'page': page,
+        'totalPages': 1,
+        'hasMore': false,
+      };
+    } catch (e) {
+      print('❌ Error fetching paginated employees: $e');
+      throw Exception('Failed to load employees');
+    }
+  }
+
   /// 🔹 Get all employees
   Future<List<Map<String, dynamic>>> getAllEmployees({bool? isActive}) async {
     try {
-      final queryParams = <String, dynamic>{};
+      final queryParams = <String, String>{'limit': '500'};
       if (isActive != null) {
         queryParams['isActive'] = isActive.toString();
       }
 
-      final response = await _network.get("/employees");
+      final response = await _network.getWithParams("/employees", params: queryParams);
 
       if (response['success'] == true && response['employees'] != null) {
         final List<dynamic> list = response['employees'];
-
-        return list.map<Map<String, dynamic>>((emp) {
-          return {
-            'id': emp['_id'] ?? emp['id'],
-            'employeeId': emp['employeeId'] ?? '',
-            'firstName': emp['firstName'] ?? '',
-            'lastName': emp['lastName'] ?? '',
-            'fullName': '${emp['firstName'] ?? ''} ${emp['lastName'] ?? ''}'.trim(),
-            'email': emp['email'] ?? '',
-            'phone': emp['phone'] ?? '',
-            'designation': emp['designation'] ?? '',
-            'department': emp['department'] is Map
-                ? Map<String, dynamic>.from(emp['department'])
-                : {},
-            'profilePicture': emp['profilePicture'] ?? '',
-            'role': emp['role'] ?? 'employee',
-            'isActive': emp['isActive'] ?? true,
-            'status': emp['status'] ?? 'active',
-            'createdAt': emp['createdAt'],
-            'updatedAt': emp['updatedAt'],
-            'lastLogin': emp['lastLogin'],
-            'lastSeen': emp['lastSeen'],
-            // Add other fields you might need for chat
-            'fcmToken': emp['fcmToken'] ?? '',
-            'socketIds': emp['socketIds'] ?? [],
-            'faceBypassUntil': emp['faceBypassUntil'],
-            'faceBypassReason': emp['faceBypassReason'],
-            'dateOfJoining': emp['dateOfJoining'],
-            'employmentType': emp['employmentType'],
-            'workMode': emp['workMode'],
-            'workLocation': emp['workLocation'],
-            'highestQualification': emp['highestQualification'],
-            'totalExperienceYears': emp['totalExperienceYears'],
-            'workExperience': emp['workExperience'] ?? [],
-            'reportingManager': emp['reportingManager'],
-          };
-        }).toList();
+        return list.map<Map<String, dynamic>>(_mapEmployeeJson).toList();
       }
 
       return [];
