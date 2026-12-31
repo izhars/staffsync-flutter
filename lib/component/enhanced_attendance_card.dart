@@ -131,7 +131,53 @@ class _AttendanceSummaryCardState extends State<AttendanceSummaryCard> {
   }
 
   Future<void> _handleCheckOut() async {
+    if (_isAuthenticating) return;
     await _triggerHapticFeedback();
+
+    bool authenticated = false;
+    setState(() => _isAuthenticating = true);
+    try {
+      final supported = await _auth.isDeviceSupported();
+      if (!supported) {
+        authenticated = true;
+      } else {
+        authenticated = await _auth.authenticate(
+          localizedReason: 'Verify your device password, pattern, or PIN to check out',
+          options: const AuthenticationOptions(
+            biometricOnly: false,
+            stickyAuth: true,
+            useErrorDialogs: true,
+          ),
+        );
+      }
+    } on PlatformException catch (e) {
+      if (e.code == 'NotAvailable' ||
+          e.code == 'NotEnrolled' ||
+          e.code == 'PasscodeNotSet') {
+        authenticated = true;
+      }
+    } catch (_) {
+      authenticated = false;
+    } finally {
+      if (mounted) {
+        setState(() => _isAuthenticating = false);
+      } else {
+        _isAuthenticating = false;
+      }
+    }
+
+    if (!authenticated) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Device authentication is required before checking out.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      return;
+    }
+
     widget.onCheckOut?.call();
   }
 

@@ -951,6 +951,8 @@ class AssistantEngine {
 
   Future<bool> _isSiteEmployee() async {
     try {
+      final user = await _authService.getCurrentUser();
+      if (user != null) return user.isSiteEmployee;
       final empId = await _authService.getEmployeeId();
       return (empId ?? '').trim().toUpperCase().startsWith('SCAIPLS');
     } catch (_) {

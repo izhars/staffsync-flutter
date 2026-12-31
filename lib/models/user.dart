@@ -59,6 +59,14 @@ class User {
   final int? probationDaysRemaining;
   final DateTime? faceBypassUntil;
   final String? faceBypassReason;
+  final String? employeeType;
+
+  bool get isSiteEmployee {
+    final t = (employeeType ?? '').trim().toLowerCase();
+    if (t == 'site') return true;
+    if (t == 'office') return false;
+    return employeeId.trim().toUpperCase().startsWith('SCAIPLS');
+  }
 
   User({
     required this.id,
@@ -73,6 +81,7 @@ class User {
     this.designation,
     this.dateOfJoining,
     this.employmentType,
+    this.employeeType,
     required this.status,
     this.reportingManager,
     this.managerAccess,
@@ -202,6 +211,7 @@ class User {
       designation: json['designation']?.toString(),
       dateOfJoining: _tryParseDate(json['dateOfJoining']),
       employmentType: json['employmentType']?.toString(),
+      employeeType: json['employeeType']?.toString(),
       status: json['status']?.toString() ?? '',
       reportingManager: reportingManager,
       managerAccess: managerAccess,
@@ -301,6 +311,7 @@ class User {
       'designation': designation,
       'dateOfJoining': dateOfJoining?.toIso8601String(),
       'employmentType': employmentType,
+      'employeeType': employeeType,
       'status': status,
       'reportingManager': reportingManager?.toJson(),
       'managerAccess': managerAccess?.toJson(),
@@ -380,6 +391,7 @@ class User {
     String? designation,
     DateTime? dateOfJoining,
     String? employmentType,
+    String? employeeType,
     String? status,
     ReportingManager? reportingManager,
     ManagerAccess? managerAccess,
@@ -440,6 +452,7 @@ class User {
       designation: designation ?? this.designation,
       dateOfJoining: dateOfJoining ?? this.dateOfJoining,
       employmentType: employmentType ?? this.employmentType,
+      employeeType: employeeType ?? this.employeeType,
       status: status ?? this.status,
       reportingManager: reportingManager ?? this.reportingManager,
       managerAccess: managerAccess ?? this.managerAccess,

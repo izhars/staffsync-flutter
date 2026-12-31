@@ -96,11 +96,13 @@ class _ComboOffScreenState extends State<ComboOffScreen> {
 
   Future<void> _loadEmployeeType() async {
     try {
-      final empId = await AuthService().getEmployeeId();
+      final user = await AuthService().getCurrentUser();
+      final empId = user?.employeeId ?? await AuthService().getEmployeeId();
       if (!mounted) return;
       setState(() {
-        _isSiteEmployee =
-            (empId ?? '').trim().toUpperCase().startsWith('SCAIPLS');
+        _isSiteEmployee = user != null
+            ? user.isSiteEmployee
+            : (empId ?? '').trim().toUpperCase().startsWith('SCAIPLS');
       });
     } catch (_) {}
   }

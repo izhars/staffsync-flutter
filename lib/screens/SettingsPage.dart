@@ -618,19 +618,22 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 24),
 
-                // ── 8. DIAGNOSTICS & TESTING ──
-                _buildSectionHeader('Diagnostics & Testing'),
-                _buildCard(
-                  child: _buildNavTile(
-                    icon: Icons.biotech_outlined,
-                    iconBg: const Color(0xFFEEF2FF),
-                    iconColor: const Color(0xFF4F46E5),
-                    title: 'Face Biometric Diagnostics',
-                    subtitle: 'Test face matching thresholds, lighting & 1:N tests',
-                    onTap: _openFaceTestMenu,
+                // ── 8. DIAGNOSTICS & TESTING (Site Engineers only) ──
+                if (_currentUser?.isSiteEmployee == true) ...[
+                  _buildSectionHeader('Diagnostics & Testing'),
+                  _buildCard(
+                    child: _buildNavTile(
+                      icon: Icons.biotech_outlined,
+                      iconBg: const Color(0xFFEEF2FF),
+                      iconColor: const Color(0xFF4F46E5),
+                      title: 'Face Biometric Diagnostics',
+                      subtitle: 'Test face matching thresholds, lighting & 1:N tests',
+                      onTap: _openFaceTestMenu,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 32),
+                  const SizedBox(height: 32),
+                ] else
+                  const SizedBox(height: 24),
 
                 // ── Footer ──
                 Center(

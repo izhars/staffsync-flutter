@@ -70,8 +70,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  bool get _isSiteEngineer => _user?.isSiteEmployee == true;
+
   Future<void> _loadFaceStatus() async {
     if (!mounted) return;
+    if (_user != null && !_isSiteEngineer) {
+      setState(() {
+        _faceStatus = null;
+        _loadingFace = false;
+      });
+      return;
+    }
     setState(() => _loadingFace = true);
     try {
       final status = await FaceService().getStatusDetailed();
@@ -547,8 +556,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
       ],
-      const SizedBox(height: 12),
-      _faceBanner(),
+      if (_isSiteEngineer) ...[
+        const SizedBox(height: 12),
+        _faceBanner(),
+      ],
       ..._section('Employment', [
         ('Employee ID', u.employeeId),
         ('Joined', _date(u.dateOfJoining)),
@@ -759,6 +770,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   );
 
   Widget _faceBanner() {
+    if (!_isSiteEngineer) return const SizedBox.shrink();
     final s = _faceStatus;
     final enrolled = s?.registered == true && s?.isActive == true;
     final inactive = s?.hasRecord == true && s?.isActive == false;

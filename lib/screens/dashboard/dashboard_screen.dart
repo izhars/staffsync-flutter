@@ -427,6 +427,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Future<void> _promptEnrollment([String? customMessage]) async {
+    final isSiteEngineer = _currentUser?.isSiteEmployee == true;
+    if (!isSiteEngineer) return;
     final proceed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -941,11 +943,12 @@ class _DashboardScreenState extends State<DashboardScreen>
       _currentUser = latestUser;
     }
     final hasHrBypass = _currentUser?.hasActiveFaceBypass == true;
+    final isSiteEngineer = _currentUser?.isSiteEmployee == true;
     List<double>? embedding;
     bool useFallback = false;
     String? fallbackReason;
 
-    if (!hasHrBypass) {
+    if (isSiteEngineer && !hasHrBypass) {
       if (_failedFaceCheckInAttempts >= 2) {
         final chosenReason = await _promptFaceFallbackReason(
           actionLabel: 'Check In',
@@ -1095,11 +1098,12 @@ class _DashboardScreenState extends State<DashboardScreen>
       _currentUser = latestUser;
     }
     final hasHrBypass = _currentUser?.hasActiveFaceBypass == true;
+    final isSiteEngineer = _currentUser?.isSiteEmployee == true;
     List<double>? embedding;
     bool useFallback = false;
     String? fallbackReason;
 
-    if (!hasHrBypass) {
+    if (isSiteEngineer && !hasHrBypass) {
       if (_failedFaceCheckOutAttempts >= 2) {
         final chosenReason = await _promptFaceFallbackReason(
           actionLabel: 'Check Out',

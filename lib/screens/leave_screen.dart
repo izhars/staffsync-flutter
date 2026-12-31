@@ -190,11 +190,16 @@ class _LeavesScreenState extends State<LeavesScreen>
       }
       setState(() {
         _userRole = userMap['role'] ?? 'employee';
-        _isSiteEmployee = (userMap['employeeId'] ?? '')
-            .toString()
-            .trim()
-            .toUpperCase()
-            .startsWith('SCAIPLS');
+        final empType = (userMap['employeeType'] ?? '').toString().trim().toLowerCase();
+        _isSiteEmployee = empType == 'site'
+            ? true
+            : empType == 'office'
+                ? false
+                : (userMap['employeeId'] ?? '')
+                    .toString()
+                    .trim()
+                    .toUpperCase()
+                    .startsWith('SCAIPLS');
         _isProbationCompleted = userMap['isProbationCompleted'] == true;
         _probationEndDate = probationEnd;
         _isLoading = false;
