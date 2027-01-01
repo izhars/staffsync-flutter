@@ -173,6 +173,47 @@ class _FaceEnrollmentScreenState extends State<FaceEnrollmentScreen>
   // ---------------------------------------------------------------------------
   // Init: status check, model load and camera discovery run in parallel
   // ---------------------------------------------------------------------------
+  Future<bool> _promptDpdpBiometricConsent() async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Biometric & Privacy Consent (DPDP Act)'),
+        content: const Text(
+          'To verify site attendance, StaffSync will convert your face scan into a mathematical embedding stored on the company server.\n\n'
+          '• Used solely for attendance verification.\n'
+          '• Never sold or shared with third-party advertisers.\n'
+          '• You may withdraw consent and request template deletion anytime via HR.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Decline'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('I Agree'),
+          ),
+        ],
+      ),
+    );
+
+    if (accepted == true) {
+      try {
+        await NetworkService().post('/auth/dpdp-consent', {
+          'biometricConsent': true,
+          'locationConsent': true,
+          'version': '2027-01',
+        });
+      } catch (_) {
+        // Non-blocking if offline; enrollment proceeds with explicit user UI consent
+      }
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _init() async {
     try {
       final statusFuture = _fetchStatusSafe();
@@ -186,6 +227,14 @@ class _FaceEnrollmentScreenState extends State<FaceEnrollmentScreen>
         await _showAlreadyEnrolledDialog(enrolledAt);
         if (!mounted) return;
         Navigator.pop(context, FaceEnrollmentResult.alreadyEnrolled);
+        return;
+      }
+
+      if (!mounted) return;
+      final consented = await _promptDpdpBiometricConsent();
+      if (!consented) {
+        if (!mounted) return;
+        Navigator.pop(context, FaceEnrollmentResult.cancelled);
         return;
       }
 

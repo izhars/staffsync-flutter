@@ -16,6 +16,7 @@ import '../../component/celebration_ui.dart' hide CelebrationScreen;
 import '../../component/enhanced_attendance_card.dart';
 import '../../component/top_bar.dart';
 import '../../component/upcoming_festivals.dart';
+import '../../core/device_integrity_service.dart';
 import '../../core/geocoding_service.dart';
 import '../../core/location_service.dart';
 import '../../models/user.dart';
@@ -900,6 +901,30 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
+  Future<LatLng?> _resolveVerifiedPunchLocation() async {
+    final integrity = await DeviceIntegrityService.verifyForAttendance();
+    if (!integrity.isTrusted) {
+      _showSnackBar(
+        "🚫 ${integrity.reason ?? 'Device integrity check failed.'}",
+        Colors.red.shade600,
+      );
+      return null;
+    }
+
+    final result = await LocationService.getVerifiedCurrentPosition();
+    if (!result.isValid) {
+      _showSnackBar(
+        result.isMocked
+            ? "🚫 ${result.errorMessage}"
+            : (result.errorMessage ?? "Location not available. Try again."),
+        Colors.red.shade400,
+      );
+      return null;
+    }
+
+    return result.location;
+  }
+
   Future<void> _checkIn() async {
     if (!_hasLocationPermission) {
       await _checkLocationPermissions();
@@ -912,10 +937,9 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     setState(() => _isAttendanceLoading = true);
 
-    final fresh = _currentLatLng ?? await LocationService.getCurrentLocation();
+    final fresh = await _resolveVerifiedPunchLocation();
     if (fresh == null) {
-      setState(() => _isAttendanceLoading = false);
-      _showSnackBar("Location not available. Try again.", Colors.red.shade400);
+      if (mounted) setState(() => _isAttendanceLoading = false);
       return;
     }
     _currentLatLng = fresh;
@@ -1067,10 +1091,9 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     setState(() => _isAttendanceLoading = true);
 
-    final fresh = _currentLatLng ?? await LocationService.getCurrentLocation();
+    final fresh = await _resolveVerifiedPunchLocation();
     if (fresh == null) {
-      setState(() => _isAttendanceLoading = false);
-      _showSnackBar("Location not available. Try again.", Colors.red.shade400);
+      if (mounted) setState(() => _isAttendanceLoading = false);
       return;
     }
     _currentLatLng = fresh;

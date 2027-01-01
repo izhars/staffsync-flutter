@@ -48,12 +48,16 @@ class NetworkService {
       final uri = Uri.parse('$baseUrl$endpoint');
       final request = http.MultipartRequest(method, uri); // Use dynamic method
 
-      // Get auth token
+      // Get auth token & device ID
       final token = await _authService.getToken();
+      final deviceId = await _authService.getDeviceId();
 
       // Add auth header if token exists
       if (token != null && token.isNotEmpty) {
         request.headers['Authorization'] = 'Bearer $token';
+      }
+      if (deviceId.isNotEmpty) {
+        request.headers['device-id'] = deviceId;
       }
 
       // Add file with correct field name
@@ -162,12 +166,16 @@ class NetworkService {
       final uri = Uri.parse('$baseUrl$endpoint');
       final request = http.MultipartRequest('POST', uri);
 
-      // Get auth token
+      // Get auth token & device ID
       final token = await _authService.getToken();
+      final deviceId = await _authService.getDeviceId();
 
       // Add auth header if token exists
       if (token != null && token.isNotEmpty) {
         request.headers['Authorization'] = 'Bearer $token';
+      }
+      if (deviceId.isNotEmpty) {
+        request.headers['device-id'] = deviceId;
       }
 
       // Add file with correct field name
@@ -274,6 +282,7 @@ class NetworkService {
   Future<Map<String, String>> _headers() async {
     final token = await _authService.getToken();
     final orgCode = await _authService.getOrganizationCode();
+    final deviceId = await _authService.getDeviceId();
 
     return {
       HttpHeaders.contentTypeHeader: 'application/json',
@@ -281,6 +290,7 @@ class NetworkService {
         HttpHeaders.authorizationHeader: 'Bearer $token',
       if (orgCode != null && orgCode.isNotEmpty)
         'x-organization-code': orgCode,
+      if (deviceId.isNotEmpty) 'device-id': deviceId,
     };
   }
 

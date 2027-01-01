@@ -269,12 +269,8 @@ class DayTimeWidgetState extends State<DayTimeWidget>
         }
       }
 
-      final aqiData =
-      await _aqiService.fetchByGeo(position.latitude, position.longitude);
-      _cachedAQI = aqiData;
       if (mounted) {
         setState(() {
-          _airQualityData = aqiData;
           _isLoadingAQI = false;
         });
       }

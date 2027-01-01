@@ -1,7 +1,6 @@
 import '../models/geo_fence_location.dart';
 import 'network_service.dart';
 import 'api_exception.dart';
-import 'tunnel_config_service.dart';
 
 class GeoFenceService {
   final NetworkService _network = NetworkService();
@@ -48,18 +47,6 @@ class GeoFenceService {
     } catch (e) {
       if (_cachedLocations.isNotEmpty) {
         return _cachedLocations;
-      }
-      // Refresh tunnel URL once from Supabase and retry in case the tunnel rotated
-      final refreshed = await TunnelConfigService.fetchLatestUrl();
-      if (refreshed) {
-        final retry = await fetchMyLocations();
-        if (retry['success'] == true && retry['locations'] is List) {
-          _cachedLocations = (retry['locations'] as List)
-              .map((j) => GeoFenceLocation.fromJson(j as Map<String, dynamic>))
-              .toList();
-          _lastFetch = DateTime.now();
-          return _cachedLocations;
-        }
       }
       rethrow;
     }

@@ -53,8 +53,8 @@ dependencies {
 
     implementation("androidx.multidex:multidex:2.0.1")
 
-    // Firebase SDKs
-    implementation("com.google.firebase:firebase-analytics")
+    // Firebase SDKs (Analytics disabled for DPDP data minimization; Messaging kept for push alerts)
+    // implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-messaging")
 
     // Required by uCrop image cropping

@@ -31,6 +31,21 @@ class LocationCheckResult {
 /// Geolocator directly. Every call site gets a structured result instead
 /// of a bare bool, so the UI can tell *why* location isn't available and
 /// offer the right fix.
+/// Result of a live, verified GPS fetch for attendance punch-in / punch-out.
+class VerifiedLocationResult {
+  final LatLng? location;
+  final bool isMocked;
+  final String? errorMessage;
+
+  const VerifiedLocationResult({
+    this.location,
+    this.isMocked = false,
+    this.errorMessage,
+  });
+
+  bool get isValid => location != null && !isMocked;
+}
+
 class LocationService {
   LocationService._();
 
@@ -96,7 +111,58 @@ class LocationService {
   // One-shot fetch — used at punch time and for the initial dashboard load
   // ---------------------------------------------------------------------------
 
-  /// Fresh, high-accuracy fix. Fast-paths to recent location (< 3 mins)
+  /// Fresh, high-accuracy live GPS fix for punch-in / punch-out.
+  /// Never uses `getLastKnownPosition()` and rejects `pos.isMocked == true`.
+  static Future<VerifiedLocationResult> getVerifiedCurrentPosition({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        return const VerifiedLocationResult(
+          errorMessage: 'Location services are disabled. Please enable GPS.',
+        );
+      }
+
+      final permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return const VerifiedLocationResult(
+          errorMessage: 'Location permission is required to mark attendance.',
+        );
+      }
+
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: timeout,
+        ),
+      );
+
+      if (pos.isMocked) {
+        return const VerifiedLocationResult(
+          isMocked: true,
+          errorMessage:
+              'Mock GPS / Fake Location detected. Please disable any mock location app and try again.',
+        );
+      }
+
+      return VerifiedLocationResult(
+        location: LatLng(pos.latitude, pos.longitude),
+      );
+    } on TimeoutException {
+      return const VerifiedLocationResult(
+        errorMessage:
+            'Unable to get a fresh GPS fix in time. Please step into an open area and try again.',
+      );
+    } catch (e) {
+      return VerifiedLocationResult(
+        errorMessage: 'Unable to verify live GPS location: $e',
+      );
+    }
+  }
+
+  /// Fresh, high-accuracy fix. Fast-paths to recent non-mocked location (< 3 mins)
   /// in under 10ms, or queries GPS with a responsive 4-second timeout to avoid UI freezes.
   static Future<LatLng?> getCurrentLocation({
     Duration timeout = const Duration(seconds: 4),
@@ -112,11 +178,11 @@ class LocationService {
         return null;
       }
 
-      // Fast-path: If the device already recorded a fresh location (< 3 minutes),
+      // Fast-path: If the device already recorded a fresh non-mocked location (< 3 minutes),
       // return it immediately in 5ms instead of waiting for a cold satellite fix!
       try {
         final lastKnown = await Geolocator.getLastKnownPosition();
-        if (lastKnown != null) {
+        if (lastKnown != null && !lastKnown.isMocked) {
           final age = DateTime.now().difference(lastKnown.timestamp);
           if (age <= maxStaleDuration && lastKnown.accuracy <= 60.0) {
             return LatLng(lastKnown.latitude, lastKnown.longitude);
@@ -128,11 +194,12 @@ class LocationService {
         desiredAccuracy: LocationAccuracy.high,
         timeLimit: timeout,
       );
+      if (pos.isMocked) return null;
       return LatLng(pos.latitude, pos.longitude);
     } catch (_) {
-      // Fall back to last known so a punch is never blocked by slow indoor GPS.
+      // Fall back to last known non-mocked position for passive banner display only.
       final lastKnown = await Geolocator.getLastKnownPosition();
-      if (lastKnown == null) return null;
+      if (lastKnown == null || lastKnown.isMocked) return null;
       return LatLng(lastKnown.latitude, lastKnown.longitude);
     }
   }

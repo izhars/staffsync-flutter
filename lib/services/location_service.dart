@@ -99,11 +99,12 @@ class LocationService {
         desiredAccuracy: LocationAccuracy.high,
         timeLimit: timeout,
       );
+      if (pos.isMocked) return null;
       return LatLng(pos.latitude, pos.longitude);
     } catch (_) {
-      // Fall back to last known so a punch-in isn't blocked by a slow GPS.
+      // Fall back to last known non-mocked position.
       final lastKnown = await Geolocator.getLastKnownPosition();
-      if (lastKnown == null) return null;
+      if (lastKnown == null || lastKnown.isMocked) return null;
       return LatLng(lastKnown.latitude, lastKnown.longitude);
     }
   }

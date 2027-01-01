@@ -753,7 +753,7 @@ class _SupportScreenState extends State<SupportScreen> {
                 ),
                 const SizedBox(width: 6),
               ],
-              if (isAvailable) ...[
+              if (false && isAvailable) ...[
                 _buildActionIconBtn(
                   icon: Icons.call_rounded,
                   tooltip: 'Audio Call',

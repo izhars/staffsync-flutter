@@ -1043,26 +1043,28 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                       _startChatWithEmployee(emp);
                     },
                   ),
-                  _buildActionTile(
-                    icon: Icons.call_rounded,
-                    iconColor: ChatDesign.online,
-                    title: 'Audio Call',
-                    subtitle: 'Start voice call',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _startAudioCall(emp.id, fullName);
-                    },
-                  ),
-                  _buildActionTile(
-                    icon: Icons.videocam_rounded,
-                    iconColor: ChatDesign.info,
-                    title: 'Video Call',
-                    subtitle: 'Start HD video call',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _startVideoCall(emp.id, fullName);
-                    },
-                  ),
+                  if (false) ...[
+                    _buildActionTile(
+                      icon: Icons.call_rounded,
+                      iconColor: ChatDesign.online,
+                      title: 'Audio Call',
+                      subtitle: 'Start voice call',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _startAudioCall(emp.id, fullName);
+                      },
+                    ),
+                    _buildActionTile(
+                      icon: Icons.videocam_rounded,
+                      iconColor: ChatDesign.info,
+                      title: 'Video Call',
+                      subtitle: 'Start HD video call',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _startVideoCall(emp.id, fullName);
+                      },
+                    ),
+                  ],
 
                   const SizedBox(height: ChatDesign.sm),
                   _buildSheetSectionLabel('MORE OPTIONS'),
@@ -1169,15 +1171,16 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _buildQuickActionCircle(
-                      icon: Icons.call_rounded,
-                      label: 'Audio',
-                      color: ChatDesign.online,
-                      onTap: () {
-                        Navigator.pop(context);
-                        _startAudioCall(emp.id, fullName);
-                      },
-                    ),
+                    if (false)
+                      _buildQuickActionCircle(
+                        icon: Icons.call_rounded,
+                        label: 'Audio',
+                        color: ChatDesign.online,
+                        onTap: () {
+                          Navigator.pop(context);
+                          _startAudioCall(emp.id, fullName);
+                        },
+                      ),
                     _buildQuickActionCircle(
                       icon: Icons.chat_bubble_outline_rounded,
                       label: 'Message',
@@ -1187,15 +1190,16 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                         _startChatWithEmployee(emp);
                       },
                     ),
-                    _buildQuickActionCircle(
-                      icon: Icons.videocam_rounded,
-                      label: 'Video',
-                      color: ChatDesign.info,
-                      onTap: () {
-                        Navigator.pop(context);
-                        _startVideoCall(emp.id, fullName);
-                      },
-                    ),
+                    if (false)
+                      _buildQuickActionCircle(
+                        icon: Icons.videocam_rounded,
+                        label: 'Video',
+                        color: ChatDesign.info,
+                        onTap: () {
+                          Navigator.pop(context);
+                          _startVideoCall(emp.id, fullName);
+                        },
+                      ),
                     _buildQuickActionCircle(
                       icon: Icons.call_merge,
                       label: 'Interaction',
@@ -1563,27 +1567,28 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                     _buildConnectionBadge(),
                     const SizedBox(width: 4),
 
-                    // Call history button
-                    IconButton(
-                      icon: const Icon(Icons.history_rounded,
-                          color: Colors.white, size: 20),
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => CallHistoryScreen(
-                              onCallback: (uid, uname, type) => type == 'video'
-                                  ? _startVideoCall(uid, uname)
-                                  : _startAudioCall(uid, uname),
+                    // Call history button (hidden while calling/VC is disabled)
+                    if (false)
+                      IconButton(
+                        icon: const Icon(Icons.history_rounded,
+                            color: Colors.white, size: 20),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CallHistoryScreen(
+                                onCallback: (uid, uname, type) => type == 'video'
+                                    ? _startVideoCall(uid, uname)
+                                    : _startAudioCall(uid, uname),
+                              ),
                             ),
-                          ),
-                        );
-                      },
-                      tooltip: 'Call History',
-                      constraints:
-                          const BoxConstraints(minWidth: 36, minHeight: 36),
-                      padding: EdgeInsets.zero,
-                    ),
+                          );
+                        },
+                        tooltip: 'Call History',
+                        constraints:
+                            const BoxConstraints(minWidth: 36, minHeight: 36),
+                        padding: EdgeInsets.zero,
+                      ),
 
                     // Refresh button
                     IconButton(
@@ -2188,24 +2193,26 @@ class _ChatHomeScreenState extends State<ChatHomeScreen>
                   ),
                 ),
 
-                const SizedBox(width: 8),
+                if (false) ...[
+                  const SizedBox(width: 8),
 
-                // Action 1: Call (Audio)
-                _buildActionIconButton(
-                  icon: Icons.call_rounded,
-                  color: ChatDesign.online,
-                  tooltip: 'Audio Call',
-                  onTap: () => _startAudioCall(emp.id, fullName),
-                ),
-                const SizedBox(width: 6),
+                  // Action 1: Call (Audio)
+                  _buildActionIconButton(
+                    icon: Icons.call_rounded,
+                    color: ChatDesign.online,
+                    tooltip: 'Audio Call',
+                    onTap: () => _startAudioCall(emp.id, fullName),
+                  ),
+                  const SizedBox(width: 6),
 
-                // Action 2: Video Call
-                _buildActionIconButton(
-                  icon: Icons.videocam_rounded,
-                  color: ChatDesign.info,
-                  tooltip: 'Video Call',
-                  onTap: () => _startVideoCall(emp.id, fullName),
-                ),
+                  // Action 2: Video Call
+                  _buildActionIconButton(
+                    icon: Icons.videocam_rounded,
+                    color: ChatDesign.info,
+                    tooltip: 'Video Call',
+                    onTap: () => _startVideoCall(emp.id, fullName),
+                  ),
+                ],
               ],
             ),
           ),

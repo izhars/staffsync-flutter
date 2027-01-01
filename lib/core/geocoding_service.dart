@@ -4,78 +4,44 @@ import 'package:latlong2/latlong.dart';
 import 'package:staffsync/core/route_model.dart';
 import '../app/constants.dart';
 import '../models/location.dart';
+import '../services/network_service.dart';
 
 class GeocodingService {
 
-  /// Reverse geocoding with Ola Maps or Nominatim fallback
-  Future<LocationModel> reverseGeocode(double lat, double lon, {int retries = 3}) async {
-    try {
-      return await _reverseGeocodeOlaMaps(lat, lon, retries: retries);
-    } catch (e) {
-      print('Ola Maps reverse geocoding failed: $e');
-      return await _reverseGeocodeNominatim(lat, lon, retries: retries);
-    }
-  }
+  final NetworkService _network = NetworkService();
 
-  /// Ola Maps reverse geocoding
-  Future<LocationModel> _reverseGeocodeOlaMaps(double lat, double lon, {int retries = 3,
-      }) async {
-    final url = 'https://api.olamaps.io/places/v1/reverse-geocode?latlng=$lat,$lon&api_key=${AppConstants.olaApiKey}';
-
+  /// Reverse geocoding via StaffSync backend (`/api/geocode/reverse`) so
+  /// employee coordinates are not sent directly from the device to third parties.
+  Future<LocationModel> reverseGeocode(double lat, double lon, {int retries = 2}) async {
     for (int attempt = 1; attempt <= retries; attempt++) {
       try {
-        final response = await http.get(
-          Uri.parse(url),
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Request-Id':
-            'flutter-app-${DateTime.now().millisecondsSinceEpoch}',
-            'X-Correlation-Id':
-            'flutter-app-${DateTime.now().millisecondsSinceEpoch}',
-          },
-        );
-
-        if (response.statusCode == 200) {
-          final data = json.decode(response.body);
-          return _parseOlaResponse(data, lat, lon);
-        } else {
-          throw Exception(
-              'Ola API Error: ${response.statusCode} - ${response.body}');
+        final data = await _network.get('/geocode/reverse?lat=$lat&lng=$lon');
+        final address = (data['address'] ?? '').toString().trim();
+        if (address.isNotEmpty) {
+          return LocationModel(
+            latitude: lat,
+            longitude: lon,
+            address: address,
+            name: address.split(',').first.trim(),
+          );
         }
-      } catch (e) {
-        if (attempt == retries) throw e;
-        await Future.delayed(Duration(seconds: attempt));
+      } catch (_) {
+        if (attempt < retries) {
+          await Future.delayed(Duration(milliseconds: 300 * attempt));
+        }
       }
     }
 
-    throw Exception('Ola Maps reverse geocoding failed after $retries attempts');
+    final coords = '${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)}';
+    return LocationModel(
+      latitude: lat,
+      longitude: lon,
+      address: coords,
+      name: coords,
+    );
   }
 
-
-  /// Nominatim reverse geocoding
-  Future<LocationModel> _reverseGeocodeNominatim(double lat, double lon, {int retries = 3}) async {
-    final url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lon&addressdetails=1';
-
-    for (int attempt = 1; attempt <= retries; attempt++) {
-      try {
-        final response = await http.get(
-          Uri.parse(url),
-          headers: {'User-Agent': 'OlaMapApp/1.0 (contact: your-email@example.com)'},
-        );
-
-        if (response.statusCode == 200) {
-          final data = json.decode(response.body);
-          return _parseNominatimResponse(data, lat, lon);
-        } else {
-          throw Exception('Nominatim API Error: ${response.statusCode}');
-        }
-      } catch (e) {
-        if (attempt == retries) throw e;
-        await Future.delayed(Duration(seconds: attempt));
-      }
-    }
-    throw Exception('Nominatim reverse geocoding failed after $retries attempts');
-  }
+  static const String _olaApiKey = String.fromEnvironment('OLA_MAPS_API_KEY');
 
   /// Parse Ola Maps response
   LocationModel _parseOlaResponse(Map<String, dynamic> data, double lat, double lon) {
@@ -164,7 +130,7 @@ class GeocodingService {
     final encodedInput = Uri.encodeComponent(input.trim());
 
     // Build URL with more flexible parameters
-    String url = 'https://api.olamaps.io/places/v1/autocomplete?input=$encodedInput&api_key=${AppConstants.olaApiKey}';
+    String url = 'https://api.olamaps.io/places/v1/autocomplete?input=$encodedInput&api_key=${_olaApiKey}';
 
     // Add location and radius only if current location is available
     if (currentLocation != null) {
@@ -226,7 +192,7 @@ class GeocodingService {
       }) async {
 
     final encodedInput = Uri.encodeComponent(input.trim());
-    final url = 'https://api.olamaps.io/places/v1/autocomplete?input=$encodedInput&api_key=${AppConstants.olaApiKey}';
+    final url = 'https://api.olamaps.io/places/v1/autocomplete?input=$encodedInput&api_key=${_olaApiKey}';
 
     for (int attempt = 1; attempt <= retries; attempt++) {
       try {
@@ -313,7 +279,7 @@ class GeocodingService {
         '&destination=${destination.latitude},${destination.longitude}'
         '${waypointsStr.isNotEmpty ? '&waypoints=$waypointsStr' : ''}'
         '&mode=driving&alternatives=false&steps=true&overview=full&language=en&traffic_metadata=false'
-        '&api_key=${AppConstants.olaApiKey}';
+        '&api_key=${_olaApiKey}';
 
     try {
       final response = await http.post(
